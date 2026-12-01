@@ -3,6 +3,8 @@
 # shellcheck disable=SC1091
 [ -f "$HOME/.config/baergpt-runner/env" ] && source "$HOME/.config/baergpt-runner/env"
 REPO="${REPO:-technologiestiftung/baergpt}"
+# Optional local checkout of $REPO. Used when a file is not yet on $WARM_BRANCH (e.g. a new claude.yml).
+REPO_DIR="${REPO_DIR:-}"
 ORG="${ORG:-${REPO%%/*}}"
 # Org runner group limited to the baergpt repo (Org settings → Actions → Runner groups).
 RUNNER_GROUP_ID="${RUNNER_GROUP_ID:-4}"

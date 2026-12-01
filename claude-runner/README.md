@@ -3,6 +3,8 @@
 `@claude` mentions in issues and PRs run `.github/workflows/claude.yml` on a Mac host.
 Each job gets a fresh Ubuntu arm64 VM, cloned (APFS copy-on-write) from a golden image, and deleted afterwards.
 
+The workflows (`claude.yml`, `claude-asana.yml`) live in the target repo, [`technologiestiftung/baergpt`](https://github.com/technologiestiftung/baergpt) (`REPO` in `config.sh`). Set `REPO_DIR` to a local checkout of it to build the golden image before a changed `claude.yml` reaches `WARM_BRANCH`.
+
 ```
 runner-loop.sh (LaunchAgent)
   └─ per slot: tart clone baergpt-golden → boot → JIT-register runner → 1 job → tart delete

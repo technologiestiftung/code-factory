@@ -2,11 +2,11 @@
 LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 FINGERPRINT_FILE="$HOME/.config/baergpt-runner/golden.fingerprint"
 
-# A file from $WARM_BRANCH on GitHub. Falls back to the local checkout
+# A file from $WARM_BRANCH on GitHub. Falls back to the local checkout $REPO_DIR
 # (e.g. claude.yml before it is merged into $WARM_BRANCH).
 repo_file() {
   curl -fsSL "https://raw.githubusercontent.com/$REPO/$WARM_BRANCH/$1" 2>/dev/null \
-    || cat "$LIB_DIR/../../$1"
+    || { [ -n "$REPO_DIR" ] && cat "$REPO_DIR/$1"; }
 }
 
 # Hash of everything that goes into the golden image.
