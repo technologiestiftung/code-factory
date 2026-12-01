@@ -1,20 +1,21 @@
+# shellcheck shell=bash
 # Shared settings for build-golden.sh and runner-loop.sh. Override via environment, or
 # per host (not in git) in ~/.config/baergpt-runner/env, e.g. ASANA_ALLOWED_USERS_OP="op://Vault/Item/field".
+# Per-repo settings live in repos/<name>/repo.conf (see load_repo in lib.sh).
 # shellcheck disable=SC1091
 [ -f "$HOME/.config/baergpt-runner/env" ] && source "$HOME/.config/baergpt-runner/env"
-REPO="${REPO:-technologiestiftung/baergpt}"
-# Optional local checkout of $REPO. Used when a file is not yet on $WARM_BRANCH (e.g. a new claude.yml).
-REPO_DIR="${REPO_DIR:-}"
-ORG="${ORG:-${REPO%%/*}}"
-# Org runner group limited to the baergpt repo (Org settings → Actions → Runner groups).
+ORG="${ORG:-technologiestiftung}"
+# Repos served by this host: names of folders in repos/. Empty means all of them.
+RUNNER_REPOS="${RUNNER_REPOS:-}"
+# Default org runner group (Org settings → Actions → Runner groups). A repo.conf can override it.
 RUNNER_GROUP_ID="${RUNNER_GROUP_ID:-4}"
 BASE_IMAGE="${BASE_IMAGE:-ghcr.io/cirruslabs/ubuntu:24.04}"
-GOLDEN_VM="${GOLDEN_VM:-baergpt-golden}"
-WARM_BRANCH="${WARM_BRANCH:-staging}"   # versions, node_modules and Supabase images come from this branch
 GOLDEN_MAX_AGE_DAYS="${GOLDEN_MAX_AGE_DAYS:-7}"   # nightly check rebuilds at least this often
 RUNNER_VERSION="${RUNNER_VERSION:-2.338.2}"
-RUNNER_LABELS="${RUNNER_LABELS:-self-hosted,linux,ARM64,tart,baergpt-claude}"
-RUNNER_SLOTS="${RUNNER_SLOTS:-2}"          # VMs kept warm in parallel
+RUNNER_SLOTS="${RUNNER_SLOTS:-2}"          # max VMs at once, across all repos
+RUNNER_POLL_SECONDS="${RUNNER_POLL_SECONDS:-10}"   # how often runner-loop.sh checks for queued jobs
+RUNNER_IDLE_MINUTES="${RUNNER_IDLE_MINUTES:-10}"   # delete a VM that got no job in this time
+STATE_DIR="${STATE_DIR:-$HOME/.config/baergpt-runner/state}"
 VM_CPU="${VM_CPU:-4}"
 VM_MEMORY_MB="${VM_MEMORY_MB:-8192}"
 VM_DISK_GB="${VM_DISK_GB:-60}"
@@ -23,13 +24,16 @@ VM_NET_FLAGS="${VM_NET_FLAGS:---net-softnet}"
 SSH_KEY="${SSH_KEY:-$HOME/.config/baergpt-runner/id_ed25519}"
 # GitHub App that registers runners and, for Asana, dispatches claude-asana.yml. Permissions:
 #   - organization "Self-hosted runners: Read and write" (always)
-#   - repository "Actions: Read and write", installation access to baergpt (only with Asana)
+#   - repository "Actions: Read and write", installation access to every repo in repos/
+#     (read: runner-loop.sh finds queued jobs; write: the Asana listener dispatches claude-asana.yml)
 # Its private key lives base64-encoded in the macOS keychain:
 #   printf 'add-generic-password -U -a %s -s baergpt-runner-app-key -w %s\n' "$USER" "$(base64 -i app.pem)" | security -i   # stdin, not argv
 GITHUB_APP_ID="${GITHUB_APP_ID:-5593578}"
 KEYCHAIN_SERVICE="${KEYCHAIN_SERVICE:-baergpt-runner-app-key}"
 SSH_OPTS="-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=5"
-# Asana listener (optional): comma-separated projects (boards) to watch for @-mentions of the bot user. Empty disables it.
+# Asana listener (optional): repo it dispatches to, and comma-separated projects (boards) to watch
+# for @-mentions of the bot user. Empty ASANA_PROJECT_GIDS disables it.
+REPO="${REPO:-technologiestiftung/baergpt}"
 # PAT of the bot user "Claude (Prototyping)" in the keychain (prompts): security add-generic-password -U -a "$USER" -s baergpt-asana-token -w
 ASANA_PROJECT_GIDS="${ASANA_PROJECT_GIDS:-}"
 ASANA_KEYCHAIN_SERVICE="${ASANA_KEYCHAIN_SERVICE:-baergpt-asana-token}"

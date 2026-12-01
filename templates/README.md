@@ -19,7 +19,7 @@ grep -rn "CHANGE" /path/to/your-repo/.github
 Edit every line marked `CHANGE`:
 
 - `BASE_BRANCH`: the branch Claude opens PRs against.
-- `runs-on`: your runner label (`RUNNER_LABELS` in `claude-runner/config.sh`).
+- `runs-on`: the repo's runner label, `claude-<name>` or `RUNNER_LABEL` in `claude-runner/repos/<name>/repo.conf`.
 - `allowed_bots` (Asana only): your runner GitHub App slug plus `[bot]`.
 - `--allowedTools`: the tools your repo needs.
 - The install step: drop it if the repo has no `package-lock.json`.
@@ -28,8 +28,8 @@ Then, in the repo:
 
 1. Create the environment `claude`. Allow the deployment branches `main` (default branch) and `refs/pull/*/merge` (PR review comments). Add the secret `ANTHROPIC_API_KEY`.
 2. Asana only: add the secret `ASANA_CONTEXT_KEY` to `claude`. Merge `claude-asana.yml` into the default branch.
-3. Give the runner group access to the repo.
+3. Add the repo to the runner: see "Add a repo" in [`claude-runner/README.md`](../claude-runner/README.md).
 
 ## Limits
 
-The golden image warms one repo (`REPO` and `golden/provision.sh` in `claude-runner`). Today that is BärGPT. Other repos still run, but without warm `node_modules` and with BärGPT's tools in the image.
+Each repo gets its own golden image, so the repo must be added to `claude-runner/repos/` first. For now this only works for public repos.

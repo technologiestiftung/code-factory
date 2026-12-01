@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Run nightly by launchd. Rebuilds the golden image if its inputs changed on $WARM_BRANCH
-# or it is older than $GOLDEN_MAX_AGE_DAYS (OS and package security updates).
+# Run nightly by launchd. For each repo, rebuilds its golden image if the inputs changed on its
+# WARM_BRANCH or the image is older than $GOLDEN_MAX_AGE_DAYS (OS and package security updates).
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -10,16 +10,21 @@ export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
 
 log() { echo "$(date '+%F %T') $*"; }
 
-current="$(fingerprint)"
-previous="$(cat "$FINGERPRINT_FILE" 2>/dev/null || true)"
-age_days=999
-[ -f "$FINGERPRINT_FILE" ] && age_days=$(( ($(date +%s) - $(stat -f %m "$FINGERPRINT_FILE")) / 86400 ))
+status=0
+for name in $(repo_names); do
+  load_repo "$name" || { status=1; continue; }
+  current="$(fingerprint)"
+  previous="$(cat "$FINGERPRINT_FILE" 2>/dev/null || true)"
+  age_days=999
+  [ -f "$FINGERPRINT_FILE" ] && age_days=$(( ($(date +%s) - $(stat -f %m "$FINGERPRINT_FILE")) / 86400 ))
 
-if [ "$current" = "$previous" ] && [ "$age_days" -lt "$GOLDEN_MAX_AGE_DAYS" ]; then
-  log "Golden image up to date (${age_days}d old)"
-  exit 0
-fi
+  if [ "$current" = "$previous" ] && [ "$age_days" -lt "$GOLDEN_MAX_AGE_DAYS" ] && tart get "$GOLDEN_VM" >/dev/null 2>&1; then
+    log "$name: golden image up to date (${age_days}d old)"
+    continue
+  fi
 
-log "Rebuilding golden image (inputs changed: $([ "$current" != "$previous" ] && echo yes || echo no), age: ${age_days}d)"
-"$HERE/build-golden.sh"
-log "Rebuild done"
+  log "$name: rebuilding golden image (inputs changed: $([ "$current" != "$previous" ] && echo yes || echo no), age: ${age_days}d)"
+  # One failing repo must not block the others.
+  if "$HERE/build-golden.sh" "$name"; then log "$name: rebuild done"; else log "$name: rebuild failed"; status=1; fi
+done
+exit "$status"

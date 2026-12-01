@@ -4,11 +4,16 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 source "$HERE/config.sh"
+source "$HERE/lib.sh"
 LOG_DIR="$HOME/Library/Logs/baergpt-runner"
 
 command -v tart >/dev/null || { echo "Install tart: brew install openai/tools/tart openai/tools/softnet"; exit 1; }
 command -v jq >/dev/null || { echo "jq missing (ships with macOS)"; exit 1; }
-tart get "$GOLDEN_VM" >/dev/null 2>&1 || { echo "Golden VM missing. Run ./build-golden.sh first."; exit 1; }
+[ -n "$(repo_names)" ] || { echo "No repos: add repos/<name>/repo.conf or set RUNNER_REPOS"; exit 1; }
+for name in $(repo_names); do
+  load_repo "$name"
+  tart get "$GOLDEN_VM" >/dev/null 2>&1 || { echo "Golden VM $GOLDEN_VM missing. Run ./build-golden.sh $name first."; exit 1; }
+done
 [ -n "$GITHUB_APP_ID" ] || { echo "Set GITHUB_APP_ID in config.sh"; exit 1; }
 [ -n "$RUNNER_GROUP_ID" ] || { echo "Set RUNNER_GROUP_ID in config.sh"; exit 1; }
 security find-generic-password -s "$KEYCHAIN_SERVICE" -w >/dev/null 2>&1 \

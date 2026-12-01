@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Runs inside the golden VM (Ubuntu arm64, user "admin") during build-golden.sh.
-# Installs everything a job needs so runs start without downloads.
+# Runs inside a golden VM (Ubuntu arm64, user "admin") during build-golden.sh.
+# Installs what every repo's jobs need, a warm checkout of the repo, then the repo's own
+# provision script (repos/<name>/provision.sh, copied to /tmp/repo-provision.sh) if there is one.
 set -euxo pipefail
 
-: "${NODE_VERSION:?}" "${NPM_VERSION:?}" "${SUPABASE_VERSION:?}" "${RUNNER_VERSION:?}" "${PLAYWRIGHT_VERSION:?}"
-: "${BUN_VERSION:?}" "${CLAUDE_CODE_VERSION:?}" "${WARM_BRANCH:?}"
+: "${RUNNER_VERSION:?}" "${BUN_VERSION:?}" "${CLAUDE_CODE_VERSION:?}" "${REPO:?}" "${WARM_BRANCH:?}"
 export DEBIAN_FRONTEND=noninteractive
 
 sudo apt-get update
@@ -13,7 +13,7 @@ sudo apt-get install -y --no-install-recommends \
   build-essential ca-certificates curl git gnupg jq unzip zip xz-utils rsync \
   python3 libicu-dev
 
-# Docker (Supabase local stack)
+# Docker
 sudo install -m 0755 -d /etc/apt/keyrings
 curl -fsSL https://download.docker.com/linux/ubuntu/gpg | sudo gpg --dearmor -o /etc/apt/keyrings/docker.gpg
 echo "deb [arch=arm64 signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" \
@@ -32,28 +32,7 @@ echo "deb [arch=arm64 signed-by=/etc/apt/keyrings/1password.gpg] https://downloa
 sudo apt-get update
 sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin gh 1password-cli
 sudo usermod -aG docker admin
-
-# Node into the Actions tool cache, so actions/setup-node finds it offline.
-TOOLCACHE=/opt/hostedtoolcache
-NODE_DIR="$TOOLCACHE/node/$NODE_VERSION/arm64"
-sudo mkdir -p "$NODE_DIR"
-curl -fsSL "https://nodejs.org/dist/v$NODE_VERSION/node-v$NODE_VERSION-linux-arm64.tar.xz" \
-  | sudo tar -xJ --strip-components=1 -C "$NODE_DIR"
-sudo touch "$NODE_DIR.complete"
-sudo chown -R admin:admin "$TOOLCACHE"
-echo "export PATH=$NODE_DIR/bin:\$PATH" | sudo tee /etc/profile.d/node.sh >/dev/null
-export PATH="$NODE_DIR/bin:$PATH"
-npm install -g "npm@$NPM_VERSION"
-
-# Supabase CLI
-curl -fsSL "https://github.com/supabase/cli/releases/download/v$SUPABASE_VERSION/supabase_linux_arm64.tar.gz" \
-  | sudo tar -xz -C /usr/local/bin supabase
-
-# Playwright system deps + browsers (shared path, reused by every job)
-export PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright
-sudo mkdir -p "$PLAYWRIGHT_BROWSERS_PATH" && sudo chown admin:admin "$PLAYWRIGHT_BROWSERS_PATH"
-sudo env PATH="$PATH" npx -y "playwright@$PLAYWRIGHT_VERSION" install-deps
-npx -y "playwright@$PLAYWRIGHT_VERSION" install chromium firefox webkit
+sudo systemctl start docker
 
 # Bun and Claude Code for anthropics/claude-code-action
 # (claude.yml passes path_to_bun_executable / path_to_claude_code_executable).
@@ -66,24 +45,49 @@ curl -fsSL https://claude.ai/install.sh | bash -s -- "$CLAUDE_CODE_VERSION"
 mkdir -p ~/actions-runner
 curl -fsSL "https://github.com/actions/runner/releases/download/v$RUNNER_VERSION/actions-runner-linux-arm64-$RUNNER_VERSION.tar.gz" \
   | tar -xz -C ~/actions-runner
-cat > ~/actions-runner/.env <<EOF
-RUNNER_TOOL_CACHE=$TOOLCACHE
-AGENT_TOOLSDIRECTORY=$TOOLCACHE
-PLAYWRIGHT_BROWSERS_PATH=$PLAYWRIGHT_BROWSERS_PATH
-PATH=/home/admin/.local/bin:/home/admin/.bun/bin:$NODE_DIR/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-EOF
 
-# Warm checkout: installed node_modules (claude.yml moves them into the job if the lockfile
-# matches), npm cache and Supabase Docker images.
-WARM_DIR=/home/admin/warm/baergpt
-sudo systemctl start docker
-git clone --depth 1 --branch "$WARM_BRANCH" https://github.com/technologiestiftung/baergpt.git "$WARM_DIR"
-(cd "$WARM_DIR" && npm ci --no-audit --no-fund)
-(cd "$WARM_DIR/apps/backend" \
-  && sudo env PATH="$PATH" SUPABASE_INTERNAL_IMAGE_REGISTRY=ghcr.io supabase start \
-       --exclude studio,realtime,imgproxy,edge-runtime,supavisor,postgres-meta \
-  && sudo env PATH="$PATH" supabase stop --no-backup)
+# Warm checkout in ~/warm/<GitHub repo name>; the warm-node-modules action looks for it there.
+WARM_DIR="/home/admin/warm/${REPO#*/}"
+git clone --depth 1 --branch "$WARM_BRANCH" "https://github.com/$REPO.git" "$WARM_DIR"
+
+# Node from the repo's .nvmrc into the Actions tool cache, so actions/setup-node finds it offline.
+# npm at the version in package.json "packageManager", if set.
+TOOLCACHE=/opt/hostedtoolcache
+RUNNER_PATH=/home/admin/.local/bin:/home/admin/.bun/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+sudo mkdir -p "$TOOLCACHE" && sudo chown admin:admin "$TOOLCACHE"
+if [ -f "$WARM_DIR/.nvmrc" ]; then
+  NODE_VERSION="$(tr -d 'v \n' < "$WARM_DIR/.nvmrc")"
+  [[ "$NODE_VERSION" =~ ^[0-9]+(\.[0-9]+){2}$ ]] || { echo "Unexpected .nvmrc: '$NODE_VERSION'"; exit 1; }
+  NODE_DIR="$TOOLCACHE/node/$NODE_VERSION/arm64"
+  mkdir -p "$NODE_DIR"
+  curl -fsSL "https://nodejs.org/dist/v$NODE_VERSION/node-v$NODE_VERSION-linux-arm64.tar.xz" \
+    | tar -xJ --strip-components=1 -C "$NODE_DIR"
+  touch "$NODE_DIR.complete"
+  echo "export PATH=$NODE_DIR/bin:\$PATH" | sudo tee /etc/profile.d/node.sh >/dev/null
+  export PATH="$NODE_DIR/bin:$PATH"
+  RUNNER_PATH="$NODE_DIR/bin:$RUNNER_PATH"
+  NPM_VERSION="$(jq -r '(.packageManager // "") | select(startswith("npm@")) | split("@")[1] | split("+")[0]' "$WARM_DIR/package.json" 2>/dev/null || true)"
+  if [ -n "$NPM_VERSION" ]; then
+    [[ "$NPM_VERSION" =~ ^[0-9]+(\.[0-9]+){2}$ ]] || { echo "Unexpected npm version: '$NPM_VERSION'"; exit 1; }
+    npm install -g "npm@$NPM_VERSION"
+  fi
+fi
+
+# Repo-specific setup. It runs in $WARM_DIR and may add KEY=VALUE lines to ~/.runner-env
+# for the runner's environment.
+touch ~/.runner-env
+if [ -f /tmp/repo-provision.sh ]; then
+  (cd "$WARM_DIR" && WARM_DIR="$WARM_DIR" TOOLCACHE="$TOOLCACHE" bash -euxo pipefail /tmp/repo-provision.sh)
+fi
 sudo chown -R admin:admin "$WARM_DIR"
+
+{
+  echo "RUNNER_TOOL_CACHE=$TOOLCACHE"
+  echo "AGENT_TOOLSDIRECTORY=$TOOLCACHE"
+  echo "PATH=$RUNNER_PATH"
+  cat ~/.runner-env
+} > ~/actions-runner/.env
+rm -f ~/.runner-env
 
 # Shrink the image.
 sudo apt-get clean

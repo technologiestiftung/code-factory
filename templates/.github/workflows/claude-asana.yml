@@ -27,7 +27,7 @@ env:
 
 jobs:
   claude:
-    runs-on: [self-hosted, tart, baergpt-claude] # CHANGE: label of your runner (RUNNER_LABELS in config.sh)
+    runs-on: [self-hosted, tart, baergpt-claude] # CHANGE: claude-<name>, or RUNNER_LABEL in claude-runner/repos/<name>/repo.conf
     environment: claude
     timeout-minutes: 60
     permissions:
