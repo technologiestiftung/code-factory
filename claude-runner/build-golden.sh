@@ -1,13 +1,21 @@
 #!/usr/bin/env bash
 # Builds the "golden" Tart VM of one repo (repos/<name>/), that its runner VMs are cloned from.
-#   ./build-golden.sh <name>
+#   ./build-golden.sh          # all repos (RUNNER_REPOS, or every folder in repos/)
+#   ./build-golden.sh <name>   # one repo
 # Versions come from $WARM_BRANCH on GitHub. rebuild-if-needed.sh runs this nightly when they change.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 source "$HERE/config.sh"
 source "$HERE/lib.sh"
-[ $# -eq 1 ] || { echo "Usage: $0 <repo name>   (one of: $(repo_names | tr '\n' ' '))"; exit 1; }
+
+# No argument: build every repo this host serves, one after another.
+if [ $# -eq 0 ]; then
+  status=0
+  for name in $(repo_names); do "$0" "$name" || { echo "Build of $name failed"; status=1; }; done
+  exit "$status"
+fi
+[ $# -eq 1 ] || { echo "Usage: $0 [repo name]   (one of: $(repo_names | tr '\n' ' '))"; exit 1; }
 load_repo "$1"
 
 LOCK="$HOME/.config/baergpt-runner/build.lock"

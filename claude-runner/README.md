@@ -69,7 +69,7 @@ BärGPT (`repos/baergpt/provision.sh`): Supabase CLI (`.tool-versions`) and its 
    This App only registers runners. Comments, commits and PRs come from the Claude GitHub App (step 6) as `claude[bot]`.
 3. Build the golden image of each repo (~20 min each):
    ```sh
-   ./build-golden.sh baergpt
+   ./build-golden.sh            # all repos; or ./build-golden.sh <name>
    ```
 4. Start the runner loop:
    ```sh
