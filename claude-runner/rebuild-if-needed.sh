@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run nightly by launchd. For each repo in repos.conf, rebuilds its golden image if its branch has
+# Run nightly by launchd. For each repo in RUNNER_REPOS, rebuilds its golden image if its branch has
 # new commits, these scripts changed, or the image is older than $GOLDEN_MAX_AGE_DAYS (OS and package
 # security updates).
 set -euo pipefail

@@ -30,7 +30,7 @@ jobs:
         (github.event_name == 'issues' && (contains(github.event.issue.body, '@claude') || contains(github.event.issue.title, '@claude')))
       ) && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'),
         github.event.comment.author_association || github.event.review.author_association || github.event.issue.author_association)
-    runs-on: [self-hosted, tart, baergpt-claude] # CHANGE: the label in claude-runner/repos.conf (default claude-<repo name>)
+    runs-on: [self-hosted, tart, baergpt-claude] # CHANGE: the label in RUNNER_REPOS on the runner host (default claude-<repo name>)
     environment: claude
     timeout-minutes: 60
     permissions:

@@ -20,7 +20,7 @@ grep -rn "CHANGE" /path/to/your-repo/.github
 Edit every line marked `CHANGE`:
 
 - `BASE_BRANCH`: the branch Claude opens PRs against.
-- `runs-on`: the repo's label in `claude-runner/repos.conf` (default `claude-<repo name>`).
+- `runs-on`: the repo's label in `RUNNER_REPOS` on the runner host (default `claude-<repo name>`).
 - `allowed_bots` (Asana only): your runner GitHub App slug plus `[bot]`.
 - `--allowedTools`: the tools your repo needs.
 - `.claude-runner/`: adapt to what your jobs need, or delete it (base image only).
@@ -33,4 +33,4 @@ Then, in the repo:
 
 ## Limits
 
-Each repo gets its own golden image, so the repo must be added to `claude-runner/repos.conf` first. For now this only works for public repos.
+Each repo gets its own golden image, so the repo must be added to `RUNNER_REPOS` on the runner host first. For now this only works for public repos.

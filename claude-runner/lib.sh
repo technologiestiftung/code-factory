@@ -2,24 +2,19 @@
 # Helpers shared by build-golden.sh, rebuild-if-needed.sh and runner-loop.sh. Requires config.sh.
 LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-REPOS_CONF="$LIB_DIR/repos.conf"
+# Entries of $RUNNER_REPOS, one per line as "owner/repo branch label" (label may be empty).
+repo_lines() { tr -s ', ' '\n' <<<"$RUNNER_REPOS" | awk 'NF' | tr ':' ' '; }
 
-# Lines of repos.conf without comments and blank lines.
-repo_lines() { sed -e 's/#.*//' "$REPOS_CONF" | awk 'NF'; }
-
-# Short name of owner/repo: used for the golden VM, runner VMs and RUNNER_REPOS.
+# Short name of owner/repo: used for the golden VM and runner VMs.
 repo_short_name() { tr 'A-Z_.' 'a-z--' <<<"${1#*/}"; }
 
-# Repos this host serves: every repo in repos.conf, or only those named in $RUNNER_REPOS.
+# Short names of the repos this host serves.
 repo_names() {
   local repo
-  repo_lines | while read -r repo _; do
-    name="$(repo_short_name "$repo")"
-    if [ -z "$RUNNER_REPOS" ] || tr -s ', ' '\n' <<<"$RUNNER_REPOS" | grep -qx "$name"; then echo "$name"; fi
-  done
+  repo_lines | while read -r repo _; do repo_short_name "$repo"; done
 }
 
-# Sets the variables of repo <name> from its line in repos.conf:
+# Sets the variables of repo <name> from its entry in $RUNNER_REPOS:
 #   REPO, WARM_BRANCH, RUNNER_LABEL, RUNNER_LABELS, REPO_NAME, GOLDEN_VM, FINGERPRINT_FILE
 # REPO_DIR (optional, environment): local checkout of REPO, used when a file is not on WARM_BRANCH yet.
 load_repo() {
@@ -28,13 +23,13 @@ load_repo() {
   while read -r repo branch label; do
     [ "$(repo_short_name "$repo")" = "$name" ] && { REPO="$repo" WARM_BRANCH="$branch" RUNNER_LABEL="$label"; break; }
   done < <(repo_lines)
-  [ -n "$REPO" ] || { echo "$name is not in $REPOS_CONF" >&2; return 1; }
+  [ -n "$REPO" ] || { echo "$name is not in RUNNER_REPOS" >&2; return 1; }
   # These end up in shell commands and VM names: allow plain values only.
   [[ "$name" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "Invalid repo name: '$name'" >&2; return 1; }
-  [[ "$REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || { echo "$REPOS_CONF: unexpected repo '$REPO'" >&2; return 1; }
-  [[ "$WARM_BRANCH" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "$REPOS_CONF: unexpected branch '$WARM_BRANCH' for $REPO" >&2; return 1; }
+  [[ "$REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || { echo "RUNNER_REPOS: unexpected repo '$REPO'" >&2; return 1; }
+  [[ "$WARM_BRANCH" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "RUNNER_REPOS: unexpected branch '$WARM_BRANCH' for $REPO" >&2; return 1; }
   RUNNER_LABEL="${RUNNER_LABEL:-claude-$name}"
-  [[ "$RUNNER_LABEL" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "$REPOS_CONF: unexpected label '$RUNNER_LABEL'" >&2; return 1; }
+  [[ "$RUNNER_LABEL" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "RUNNER_REPOS: unexpected label '$RUNNER_LABEL'" >&2; return 1; }
   REPO_NAME="$name"
   RUNNER_LABELS="self-hosted,linux,ARM64,tart,$RUNNER_LABEL"
   GOLDEN_VM="$name-golden"
@@ -49,7 +44,7 @@ repo_file() {
 }
 
 # Hash of everything that goes into the golden image of the loaded repo: the last commit on
-# WARM_BRANCH (its setup.sh, dependencies, claude.yml), these scripts and the repo's line in repos.conf.
+# WARM_BRANCH (its setup.sh, dependencies, claude.yml), these scripts and the repo's RUNNER_REPOS entry.
 fingerprint() {
   local head
   head="$(git ls-remote "https://github.com/$REPO.git" "refs/heads/$WARM_BRANCH" | cut -f1)"

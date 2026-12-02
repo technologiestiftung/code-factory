@@ -3,7 +3,7 @@
 `@claude` mentions in issues and PRs run `.github/workflows/claude.yml` on a Mac host.
 Each job gets a fresh Ubuntu arm64 VM, cloned (APFS copy-on-write) from its repo's golden image, and deleted afterwards.
 
-Each repo in `repos.conf` gets its own golden image `<name>-golden`: a base Ubuntu with the repo checked out, plus what the repo's own `.claude-runner/setup.sh` installs.
+Each repo in `RUNNER_REPOS` gets its own golden image `<name>-golden`: a base Ubuntu with the repo checked out, plus what the repo's own `.claude-runner/setup.sh` installs.
 The workflows (`claude.yml`, `claude-asana.yml`) live in each repo; see [`templates/`](../templates).
 
 ```
@@ -16,12 +16,13 @@ runner-loop.sh (LaunchAgent), every RUNNER_POLL_SECONDS:
 
 ## Repos
 
-`repos.conf` lists the repos, one per line:
+`RUNNER_REPOS` in the host env file (`~/.config/baergpt-runner/env`, not in git) lists the repos, comma or space separated, as `owner/repo:branch[:label]`:
 
+```sh
+RUNNER_REPOS="technologiestiftung/baergpt:staging:baergpt-claude"
 ```
-# owner/repo                 branch   [runner label, default claude-<repo name>]
-technologiestiftung/baergpt  staging  baergpt-claude
-```
+
+The label defaults to `claude-<repo name>`.
 
 `<name>` is the repo name in lowercase (`baergpt`). The image is built from `branch`.
 
@@ -32,12 +33,11 @@ The repo itself decides what goes into its image (both files optional, see [`tem
 | `.claude-runner/setup.sh` | once per image build, in the checkout (`WARM_DIR`) | install toolchains, CLIs, dependencies. Append `KEY=VALUE` to `~/.runner-env` and directories to `~/.runner-path` for the jobs' environment. Has `sudo`. |
 | `.claude-runner/restore.sh` | at the start of each Claude job, in the job's checkout | reuse what `setup.sh` built in `$WARM_DIR`, e.g. move `node_modules` if the lockfile matches |
 
-`RUNNER_REPOS` in the host env file limits the host to some repos (default: all in `repos.conf`).
 `REPO_DIR` points to a local checkout, to build an image before a changed `claude.yml` reaches the branch: `REPO_DIR=~/Developer/baergpt ./build-golden.sh baergpt`.
 
 Add a repo:
 
-1. Add a line to `repos.conf`.
+1. Add the repo to `RUNNER_REPOS`.
 2. Copy the workflows from `templates/` into the repo. Set `runs-on` to the repo's label. Add `.claude-runner/setup.sh` and `restore.sh` if the jobs need more than the base image.
 3. Give the runner group and the runner App installation access to the repo.
 4. Build its image: `./build-golden.sh <name>`. Then restart the loop: `./install.sh`.
@@ -63,7 +63,7 @@ Everything else comes from the repo's `.claude-runner/setup.sh`.
    ```sh
    gh api orgs/technologiestiftung/actions/runner-groups -q '.runner_groups[] | "\(.id) \(.name)"'
    ```
-   Then create an org-owned GitHub App (no webhook). Permissions: organization **Self-hosted runners: Read and write**, repository **Actions: Read and write** (read: find queued jobs; write: the Asana listener starts workflows). Install it on the org with access to the repos in `repos.conf` only. Set its App ID as `GITHUB_APP_ID` in `config.sh`. Generate a private key and store it in the keychain, then delete the file:
+   Then create an org-owned GitHub App (no webhook). Permissions: organization **Self-hosted runners: Read and write**, repository **Actions: Read and write** (read: find queued jobs; write: the Asana listener starts workflows). Install it on the org with access to the repos in `RUNNER_REPOS` only. Set its App ID as `GITHUB_APP_ID` in `config.sh`. Generate a private key and store it in the keychain, then delete the file:
    ```sh
    # Via stdin (security -i), so the key never shows up in the process list.
    printf 'add-generic-password -U -a %s -s baergpt-runner-app-key -w %s\n' "$USER" "$(base64 -i app.pem)" | security -i
@@ -84,7 +84,7 @@ Everything else comes from the repo's `.claude-runner/setup.sh`.
 
 ## Operations
 
-- Nightly at 03:00, `rebuild-if-needed.sh` rebuilds each repo's golden image when its branch has new commits, these scripts or its `repos.conf` line changed, or it is older than 7 days. Builds run one at a time. Log: `~/Library/Logs/baergpt-runner/rebuild.log`.
+- Nightly at 03:00, `rebuild-if-needed.sh` rebuilds each repo's golden image when its branch has new commits, these scripts or its `RUNNER_REPOS` entry changed, or it is older than 7 days. Builds run one at a time. Log: `~/Library/Logs/baergpt-runner/rebuild.log`.
 - Manual rebuild: `./build-golden.sh <name>`. Running VMs are unaffected; new clones use the new image.
 - Jobs run the repo's `.claude-runner/restore.sh` to reuse what the image holds.
 - Stop: `launchctl bootout gui/$(id -u)/berlin.technologiestiftung.baergpt-runner` (and `...-rebuild`, `berlin.technologiestiftung.baergpt-asana-listener`).
