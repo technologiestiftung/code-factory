@@ -6,23 +6,24 @@ Copy these files into a repo to run Claude on the [claude-runner](../claude-runn
 |---|---|
 | `.github/workflows/claude.yml` | `@claude` in GitHub issues, PRs and reviews |
 | `.github/workflows/claude-asana.yml` | `@claude` in Asana, dispatched by `asana-listener.mts` (optional) |
-| `.github/actions/warm-node-modules/action.yml` | Reuses the golden image's `node_modules` when the lockfile matches |
-| `.github/scripts/claude-usage.mts` | Adds duration, tokens and cost to Claude's reply |
+| `.github/scripts/claude-usage.mts` | Adds duration, tokens and cost to Claude's reply (runs with Bun) |
+| `.claude-runner/setup.sh` | Example (Node): builds the repo's golden image. Optional |
+| `.claude-runner/restore.sh` | Example (Node): reuses the image's `node_modules` in each job. Optional |
 
 ## Use
 
 ```sh
-cp -R templates/.github /path/to/your-repo/
+cp -R templates/.github templates/.claude-runner /path/to/your-repo/
 grep -rn "CHANGE" /path/to/your-repo/.github
 ```
 
 Edit every line marked `CHANGE`:
 
 - `BASE_BRANCH`: the branch Claude opens PRs against.
-- `runs-on`: the repo's runner label, `claude-<name>` or `RUNNER_LABEL` in `claude-runner/repos/<name>/repo.conf`.
+- `runs-on`: the repo's label in `claude-runner/repos.conf` (default `claude-<repo name>`).
 - `allowed_bots` (Asana only): your runner GitHub App slug plus `[bot]`.
 - `--allowedTools`: the tools your repo needs.
-- The install step: drop it if the repo has no `package-lock.json`.
+- `.claude-runner/`: adapt to what your jobs need, or delete it (base image only).
 
 Then, in the repo:
 
@@ -32,4 +33,4 @@ Then, in the repo:
 
 ## Limits
 
-Each repo gets its own golden image, so the repo must be added to `claude-runner/repos/` first. For now this only works for public repos.
+Each repo gets its own golden image, so the repo must be added to `claude-runner/repos.conf` first. For now this only works for public repos.

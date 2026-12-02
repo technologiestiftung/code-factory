@@ -1,13 +1,13 @@
 # shellcheck shell=bash
 # Shared settings for build-golden.sh and runner-loop.sh. Override via environment, or
 # per host (not in git) in ~/.config/baergpt-runner/env, e.g. ASANA_ALLOWED_USERS_OP="op://Vault/Item/field".
-# Per-repo settings live in repos/<name>/repo.conf (see load_repo in lib.sh).
+# Repos are listed in repos.conf (see load_repo in lib.sh).
 # shellcheck disable=SC1091
 [ -f "$HOME/.config/baergpt-runner/env" ] && source "$HOME/.config/baergpt-runner/env"
 ORG="${ORG:-technologiestiftung}"
-# Repos served by this host: names of folders in repos/. Empty means all of them.
+# Repos served by this host: short names from repos.conf (e.g. "baergpt"). Empty means all of them.
 RUNNER_REPOS="${RUNNER_REPOS:-}"
-# Default org runner group (Org settings → Actions → Runner groups). A repo.conf can override it.
+# Org runner group (Org settings → Actions → Runner groups) that all repos use.
 RUNNER_GROUP_ID="${RUNNER_GROUP_ID:-4}"
 BASE_IMAGE="${BASE_IMAGE:-ghcr.io/cirruslabs/ubuntu:24.04}"
 GOLDEN_MAX_AGE_DAYS="${GOLDEN_MAX_AGE_DAYS:-7}"   # nightly check rebuilds at least this often
@@ -24,7 +24,7 @@ VM_NET_FLAGS="${VM_NET_FLAGS:---net-softnet}"
 SSH_KEY="${SSH_KEY:-$HOME/.config/baergpt-runner/id_ed25519}"
 # GitHub App that registers runners and, for Asana, dispatches claude-asana.yml. Permissions:
 #   - organization "Self-hosted runners: Read and write" (always)
-#   - repository "Actions: Read and write", installation access to every repo in repos/
+#   - repository "Actions: Read and write", installation access to every repo in repos.conf
 #     (read: runner-loop.sh finds queued jobs; write: the Asana listener dispatches claude-asana.yml)
 # Its private key lives base64-encoded in the macOS keychain:
 #   printf 'add-generic-password -U -a %s -s baergpt-runner-app-key -w %s\n' "$USER" "$(base64 -i app.pem)" | security -i   # stdin, not argv

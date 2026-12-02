@@ -30,7 +30,7 @@ jobs:
         (github.event_name == 'issues' && (contains(github.event.issue.body, '@claude') || contains(github.event.issue.title, '@claude')))
       ) && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'),
         github.event.comment.author_association || github.event.review.author_association || github.event.issue.author_association)
-    runs-on: [self-hosted, tart, baergpt-claude] # CHANGE: claude-<name>, or RUNNER_LABEL in claude-runner/repos/<name>/repo.conf
+    runs-on: [self-hosted, tart, baergpt-claude] # CHANGE: the label in claude-runner/repos.conf (default claude-<repo name>)
     environment: claude
     timeout-minutes: 60
     permissions:
@@ -61,9 +61,9 @@ jobs:
         with:
           fetch-depth: 1
 
-      # CHANGE: drop this step if the repo has no package-lock.json.
-      - name: Install dependencies 📦
-        uses: ./.github/actions/warm-node-modules
+      # The repo's own .claude-runner/restore.sh, if any (e.g. reuse the golden image's node_modules).
+      - name: Restore from golden image ♻️
+        run: if [ -f .claude-runner/restore.sh ]; then bash .claude-runner/restore.sh; fi
 
       - name: Run Claude 🤖
         id: claude
@@ -90,4 +90,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           git show ${{ github.sha }}:.github/scripts/claude-usage.mts > "$RUNNER_TEMP/claude-usage.mts"
-          node "$RUNNER_TEMP/claude-usage.mts" annotate "${{ steps.claude.outputs.execution_file }}"
+          bun "$RUNNER_TEMP/claude-usage.mts" annotate "${{ steps.claude.outputs.execution_file }}"

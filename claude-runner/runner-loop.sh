@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Starts runner VMs on demand. Every $RUNNER_POLL_SECONDS it asks GitHub for queued jobs of each
-# repo (repos/<name>/) whose labels include the repo's runner label. For each queued job without
+# repo (repos.conf) whose labels include the repo's runner label. For each queued job without
 # a waiting VM, and while fewer than $RUNNER_SLOTS VMs run, it:
 #   clones the repo's golden VM -> boots it -> registers a just-in-time runner -> runs one job -> deletes the VM.
 # A VM that gets no job within $RUNNER_IDLE_MINUTES is deleted, with its runner registration.
@@ -63,7 +63,7 @@ jit_config() {
   local name="$1" token labels_json
   token="$(app_token)"
   labels_json="$(jq -cn --arg l "$RUNNER_LABELS" '$l | split(",")')"
-  jq -n --arg name "$name" --arg group "$REPO_RUNNER_GROUP_ID" --argjson labels "$labels_json" \
+  jq -n --arg name "$name" --arg group "$RUNNER_GROUP_ID" --argjson labels "$labels_json" \
     '{name: $name, runner_group_id: ($group | tonumber), labels: $labels, work_folder: "_work"}' \
   | gh_api "$token" POST "/orgs/$ORG/actions/runners/generate-jitconfig" -d @- \
   | jq -er '"\(.runner.id) \(.encoded_jit_config)"'

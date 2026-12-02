@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Builds the "golden" Tart VM of one repo (repos/<name>/), that its runner VMs are cloned from.
-#   ./build-golden.sh          # all repos (RUNNER_REPOS, or every folder in repos/)
-#   ./build-golden.sh <name>   # one repo
-# Versions come from $WARM_BRANCH on GitHub. rebuild-if-needed.sh runs this nightly when they change.
+# Builds the "golden" Tart VM of one repo in repos.conf, that its runner VMs are cloned from.
+#   ./build-golden.sh          # all repos (RUNNER_REPOS, or every repo in repos.conf)
+#   ./build-golden.sh <name>   # one repo, e.g. baergpt
+# The image holds a checkout of the repo's branch and whatever its .claude-runner/setup.sh installs.
+# rebuild-if-needed.sh runs this nightly when the branch has new commits.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -24,6 +25,8 @@ mkdir "$LOCK" 2>/dev/null || { echo "Another build is running ($LOCK)"; exit 1; 
 trap 'rmdir "$LOCK" 2>/dev/null || true' EXIT
 
 BUILD_VM="$GOLDEN_VM-build"
+# Taken before the build: if the branch moves meanwhile, the next nightly check rebuilds.
+FINGERPRINT="$(fingerprint)"
 
 # Bun and Claude Code: the versions the pinned claude-code-action would install itself.
 ACTION_SHA="$(repo_file .github/workflows/claude.yml | grep -o 'anthropics/claude-code-action@[0-9a-f]\{40\}' | cut -d@ -f2)"
@@ -35,11 +38,10 @@ CLAUDE_CODE_VERSION="$(grep -o 'claudeCodeVersion = "[^"]*"' <<<"$RUN_TS" | head
 [ -n "$BUN_VERSION" ] && [ -n "$CLAUDE_CODE_VERSION" ] || { echo "Could not read bun/Claude Code versions from action $ACTION_SHA"; exit 1; }
 
 # These come from files on GitHub and end up in a remote shell command: allow plain values only.
-# Repo-specific versions (Node, Playwright, ...) are read and checked inside the VM.
+# (REPO and WARM_BRANCH are checked by load_repo.)
 for v in RUNNER_VERSION BUN_VERSION CLAUDE_CODE_VERSION; do
   [[ "${!v}" =~ ^[0-9]+(\.[0-9]+){1,3}$ ]] || { echo "Unexpected $v: '${!v}'"; exit 1; }
 done
-[[ "$REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || { echo "Unexpected REPO: '$REPO'"; exit 1; }
 
 [ -f "$SSH_KEY" ] || { mkdir -p "$(dirname "$SSH_KEY")"; ssh-keygen -q -t ed25519 -N '' -f "$SSH_KEY"; }
 
@@ -59,9 +61,6 @@ until SSH_ASKPASS="$ASKPASS" SSH_ASKPASS_REQUIRE=force ssh $SSH_OPTS -o PubkeyAu
   "mkdir -p ~/.ssh && cat >> ~/.ssh/authorized_keys" < "$SSH_KEY.pub"; do sleep 3; done
 rm -f "$ASKPASS"
 
-if [ -f "$REPO_PROVISION" ]; then
-  ssh $SSH_OPTS -i "$SSH_KEY" "admin@$IP" "cat > /tmp/repo-provision.sh" < "$REPO_PROVISION"
-fi
 ssh $SSH_OPTS -i "$SSH_KEY" "admin@$IP" \
   "RUNNER_VERSION=$RUNNER_VERSION BUN_VERSION=$BUN_VERSION CLAUDE_CODE_VERSION=$CLAUDE_CODE_VERSION \
    REPO=$REPO WARM_BRANCH=$WARM_BRANCH bash -s" < "$HERE/golden/provision.sh"
@@ -77,5 +76,5 @@ while tart list --format json | jq -e --arg n "$BUILD_VM" '.[] | select(.Name==$
 
 tart delete "$GOLDEN_VM" >/dev/null 2>&1 || true
 tart rename "$BUILD_VM" "$GOLDEN_VM"
-fingerprint > "$FINGERPRINT_FILE"
+echo "$FINGERPRINT" > "$FINGERPRINT_FILE"
 echo "Golden image ready: $GOLDEN_VM ($REPO@$WARM_BRANCH, runner $RUNNER_VERSION, bun $BUN_VERSION, claude $CLAUDE_CODE_VERSION)"

@@ -1,9 +1,9 @@
 // Summarizes token usage and cost of a claude-code-action run from its execution file.
 //
-//   node claude-usage.mts summary <execution_file>
+//   bun claude-usage.mts summary <execution_file>
 //     Prints e.g. "1m 23s · 412k tokens · ~$1.87 · claude-sonnet-5-5".
 //
-//   node claude-usage.mts annotate <execution_file>
+//   bun claude-usage.mts annotate <execution_file>
 //     Appends that summary to the header of Claude's tracking comment for this run
 //     ("**Claude finished @x's task in 1m 23s**"). Needs GH_TOKEN, GITHUB_REPOSITORY, GITHUB_RUN_ID.
 //

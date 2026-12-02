@@ -27,7 +27,7 @@ env:
 
 jobs:
   claude:
-    runs-on: [self-hosted, tart, baergpt-claude] # CHANGE: claude-<name>, or RUNNER_LABEL in claude-runner/repos/<name>/repo.conf
+    runs-on: [self-hosted, tart, baergpt-claude] # CHANGE: the label in claude-runner/repos.conf (default claude-<repo name>)
     environment: claude
     timeout-minutes: 60
     permissions:
@@ -44,9 +44,9 @@ jobs:
           ref: ${{ env.BASE_BRANCH }}
           fetch-depth: 0
 
-      # CHANGE: drop this step if the repo has no package-lock.json.
-      - name: Install dependencies 📦
-        uses: ./.github/actions/warm-node-modules
+      # The repo's own .claude-runner/restore.sh, if any (e.g. reuse the golden image's node_modules).
+      - name: Restore from golden image ♻️
+        run: if [ -f .claude-runner/restore.sh ]; then bash .claude-runner/restore.sh; fi
 
       - name: Write Asana task to disk 📝
         env:
@@ -55,7 +55,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/asana"
           # Format: base64(iv[12] | tag[16] | ciphertext), same as asana-listener.mts.
-          node -e '
+          bun -e '
             const c = require("node:crypto");
             const b = Buffer.from(process.env.CONTEXT_ENC, "base64");
             const d = c.createDecipheriv("aes-256-gcm", Buffer.from(process.env.KEY, "base64"), b.subarray(0, 12));
@@ -98,7 +98,7 @@ jobs:
         continue-on-error: true
         run: |
           [ -f "$RUNNER_TEMP/asana/reply.md" ] && printf '\n\n(%s)\n' \
-            "$(node "$RUNNER_TEMP/claude-usage.mts" summary "${{ steps.claude.outputs.execution_file }}")" >> "$RUNNER_TEMP/asana/reply.md"
+            "$(bun "$RUNNER_TEMP/claude-usage.mts" summary "${{ steps.claude.outputs.execution_file }}")" >> "$RUNNER_TEMP/asana/reply.md"
 
       - name: Encrypt reply 🔒
         if: always()
@@ -107,7 +107,7 @@ jobs:
         run: |
           cd "$RUNNER_TEMP/asana"
           [ -f reply.md ] || exit 0
-          node -e '
+          bun -e '
             const c = require("node:crypto");
             const iv = c.randomBytes(12);
             const e = c.createCipheriv("aes-256-gcm", Buffer.from(process.env.KEY, "base64"), iv);

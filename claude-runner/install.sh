@@ -9,7 +9,7 @@ LOG_DIR="$HOME/Library/Logs/baergpt-runner"
 
 command -v tart >/dev/null || { echo "Install tart: brew install openai/tools/tart openai/tools/softnet"; exit 1; }
 command -v jq >/dev/null || { echo "jq missing (ships with macOS)"; exit 1; }
-[ -n "$(repo_names)" ] || { echo "No repos: add repos/<name>/repo.conf or set RUNNER_REPOS"; exit 1; }
+[ -n "$(repo_names)" ] || { echo "No repos: add one to repos.conf, or check RUNNER_REPOS"; exit 1; }
 for name in $(repo_names); do
   load_repo "$name"
   tart get "$GOLDEN_VM" >/dev/null 2>&1 || { echo "Golden VM $GOLDEN_VM missing. Run ./build-golden.sh $name first."; exit 1; }
