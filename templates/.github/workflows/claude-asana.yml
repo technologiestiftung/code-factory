@@ -1,0 +1,38 @@
+name: Claude (Asana)
+run-name: Claude Asana ${{ inputs.request_id }}
+
+# Calls the reusable workflow in technologiestiftung/code-factory. Lines marked CHANGE are repo-specific.
+# Must be on the default branch: GitHub only dispatches workflows from there.
+# Started by code-factory/claude-runner/asana-listener.mts; keep this file name and run-name.
+on:
+  workflow_dispatch:
+    inputs:
+      request_id:
+        description: Unique ID the listener uses to find this run
+        required: true
+      task_url:
+        description: Asana task URL
+        required: true
+      context_enc:
+        description: Encrypted Markdown with the task, its comments and the request
+        required: true
+
+jobs:
+  claude:
+    # CHANGE: pin to a code-factory commit SHA, and update it through reviewed PRs (e.g. Renovate).
+    uses: technologiestiftung/code-factory/.github/workflows/claude-asana.yml@main
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      id-token: write
+      actions: read
+    secrets: inherit
+    with:
+      task_url: ${{ inputs.task_url }}
+      context_enc: ${{ inputs.context_enc }}
+      runner-label: claude-my-repo # CHANGE: the label in the runner host config (repos[].label) (default claude-<repo name>)
+      base-branch: main # CHANGE: branch Claude works from and opens PRs against
+      allowed-bots: my-runner-app[bot] # CHANGE: slug of your runner GitHub App + [bot]
+      # CHANGE: the tools your repo needs, or remove the line for the default (git, gh, read and edit files).
+      allowed-tools: "Bash(npm:*),Bash(npx:*),Bash(node:*),Bash(git:*),Bash(gh:*),Bash(ls:*),Bash(cat:*),Bash(grep:*),Bash(find:*),Edit,Write,Read,Glob,Grep"

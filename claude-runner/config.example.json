@@ -1,0 +1,19 @@
+{
+  "github": {
+    "org": "technologiestiftung",
+    "app_id": "<runner App ID>",
+    "runner_group_id": "<runner group ID>"
+  },
+  "runner": {
+    "slots": 4
+  },
+  "repos": [
+    { "repo": "technologiestiftung/my-repo", "branch": "main" }
+  ],
+  "asana": {
+    "users": ["<Asana user GID>", "<Asana user GID>"],
+    "boards": {
+      "<Asana board GID>": "technologiestiftung/my-repo"
+    }
+  }
+}

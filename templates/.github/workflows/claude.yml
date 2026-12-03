@@ -1,0 +1,31 @@
+name: Claude
+
+# Calls the reusable workflow in technologiestiftung/code-factory. Lines marked CHANGE are repo-specific.
+# Triggers and permissions must stay here; the checks and the Claude run live in code-factory.
+on:
+  issue_comment:
+    types: [created]
+  pull_request_review_comment:
+    types: [created]
+  pull_request_review:
+    types: [submitted]
+  issues:
+    types: [opened, assigned]
+
+jobs:
+  claude:
+    # CHANGE: pin to a code-factory commit SHA, and update it through reviewed PRs (e.g. Renovate).
+    uses: technologiestiftung/code-factory/.github/workflows/claude.yml@main
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      id-token: write
+      actions: read
+    secrets: inherit
+    with:
+      runner-label: claude-my-repo # CHANGE: the label in the runner host config (repos[].label) (default claude-<repo name>)
+      base-branch: main # CHANGE: branch Claude opens PRs against
+      # CHANGE: the tools your repo needs, or remove the line for the default (git, gh, read and edit files).
+      allowed-tools: "Bash(npm:*),Bash(npx:*),Bash(node:*),Bash(git:*),Bash(gh:*),Bash(ls:*),Bash(cat:*),Bash(grep:*),Bash(find:*),Edit,Write,Read,Glob,Grep"
+      trusted-bots: "" # CHANGE: bots besides claude[bot] that may write in threads Claude reads, e.g. "coderabbitai[bot]"
