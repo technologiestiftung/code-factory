@@ -6,61 +6,66 @@
 
 <!-- ALL-CONTRIBUTORS-BADGE:END -->
 
-# {repo-template}
+# code-factory
 
-## TODO (after you generated the repo)
+Shared tooling to let Claude work on the repos of Technologiestiftung Berlin.
 
-- [ ] Review the content of the README.md and adjust to your liking
-- [ ] Read the README.md till the end and adjust the content licensing,
-      logos, etc (I know you stopped at tbd...)
-- [ ] Adjust the file [.github/CODEOWNERS](./.github/CODEOWNERS)
-- [ ] Adjust the files under [.github/ISSUE_TEMPLATE](./.github/ISSUE_TEMPLATE)
-- [ ] If you need renovate, enable it for your repository in the renovate app in the settings of your organisation
-- [ ] If you use staging and main branches use this template for [.github/renovate.json](./.github/renovate.json)
+- [`claude-runner/`](claude-runner): self-hosted runner on a Mac. Every Claude job gets a fresh Ubuntu VM, cloned from a golden image of its repo. Optional: `@claude` in Asana tasks.
+- [`.github/workflows/`](.github/workflows): reusable workflows `claude.yml` (`@claude` in issues and PRs) and `claude-asana.yml` (`@claude` in Asana). Repos call them; they don't copy them.
+- [`templates/`](templates): what a repo needs to call them.
+
+Claude never merges. It opens PRs, and a human reviews them.
+
+## Use the code factory in a new repo
+
+Requirements: the repo is in the `technologiestiftung` org and public (private repos are not supported yet).
+
+### 1. Org (admin)
+
+- Runner group (Org settings → Actions → Runner groups): give it access to the repo.
+- Runner GitHub App: give its installation access to the repo.
+- Install the [Claude GitHub App](https://github.com/apps/claude) on the repo.
+
+### 2. Runner host
+
+Add the repo to `repos` in the host config (1Password, see [Config](claude-runner/README.md#config)):
 
 ```json
-{
-	"$schema": "https://docs.renovatebot.com/renovate-schema.json",
-	"extends": ["github>technologiestiftung/renovate-config"],
-	"baseBranches": ["staging"]
-}
+{ "repo": "technologiestiftung/my-repo", "branch": "main" }
 ```
 
-- [ ] Do you want to honor all kinds of contributions? Use [all-contributors](https://allcontributors.org/)
+`branch` is the branch the golden image is built from. If the repo has a `.claude-runner/setup.sh` (step 3), merge it into that branch first. The `runs-on` label defaults to `claude-my-repo`. Then, on the host:
 
-```bash
-npx all-contributors-cli check
-npx all-contributors-cli add ff6347 doc
+```sh
+cd claude-runner
+./pull-config.sh
+./build-golden.sh my-repo   # ~20 min
+./install.sh
 ```
 
-You can use it on GitHub just by commenting on PRs and issues:
+### 3. Repo
 
-```plain
-@all-contributors please add @ff6347 for infrastructure, tests and code
-```
+1. Copy the caller workflow and edit every line marked `CHANGE` (details in [`templates/README.md`](templates/README.md)):
+   ```sh
+   mkdir -p .github/workflows
+   cp <code-factory>/templates/.github/workflows/claude.yml .github/workflows/
+   ```
+   - Pin `uses: technologiestiftung/code-factory/.github/workflows/claude.yml@<sha>` to a commit on code-factory's `main`.
+   - Set `runner-label`, `base-branch` and `allowed-tools`.
+2. Create the environment `claude` (Settings → Environments). Deployment branches: the default branch and `refs/pull/*/merge`. Secret: `ANTHROPIC_API_KEY`.
+3. Optional: add `.claude-runner/setup.sh` (runs once per image build, e.g. install dependencies) and `.claude-runner/restore.sh` (runs at the start of each job, e.g. reuse `node_modules`). Node example: [`templates/.claude-runner/`](templates/.claude-runner). Without them, jobs get the base image: git, gh, Docker, Bun, Claude Code.
+4. Merge, then write `@claude` in an issue. Only org members and collaborators can trigger it.
 
-- [ ] Add your project description
-- [ ] Get fancy shields at https://shields.io
+### 4. Optional: Asana
 
-## Prerequisites
+1. Host config: map the board to the repo in `asana.boards` and make sure the users are in `asana.users`. Add the bot user to the board.
+2. Create the repo's encryption key in the keychain and as secret `ASANA_CONTEXT_KEY` in its `claude` environment ([Asana setup](claude-runner/README.md#asana), step 3).
+3. Copy `templates/.github/workflows/claude-asana.yml` into the repo, edit the `CHANGE` lines, and merge it into the default branch.
+4. Re-run `./install.sh` on the host, then @-mention the bot user in a task on that board.
 
-tbd...
+### Keep it up to date
 
-## Installation
-
-tbd...
-
-## Usage or Deployment
-
-tbd...
-
-## Development
-
-tbd...
-
-## Tests
-
-tbd...
+Callers pin a code-factory commit. To update, bump the SHA in a reviewed PR (e.g. with Renovate). The runner host should check out the same commit.
 
 ## Contributing
 
