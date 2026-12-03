@@ -3,6 +3,8 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
+# Refresh config.json from 1Password, if pull-config.sh was set up (see README, Config).
+"$HERE/pull-config.sh"
 source "$HERE/config.sh"
 source "$HERE/lib.sh"
 LOG_DIR="$HOME/Library/Logs/code-factory"
@@ -14,8 +16,8 @@ for name in $(repo_names); do
   load_repo "$name"
   tart get "$GOLDEN_VM" >/dev/null 2>&1 || { echo "Golden VM $GOLDEN_VM missing. Run ./build-golden.sh $name first."; exit 1; }
 done
-[ -n "$GITHUB_APP_ID" ] || { echo "Set .github.app_id in $CONFIG_FILE"; exit 1; }
-[ -n "$RUNNER_GROUP_ID" ] || { echo "Set .github.runner_group_id in $CONFIG_FILE"; exit 1; }
+[[ "$GITHUB_APP_ID" =~ ^[0-9]+$ ]] || { echo "Set .github.app_id (a number) in $CONFIG_FILE"; exit 1; }
+[[ "$RUNNER_GROUP_ID" =~ ^[0-9]+$ ]] || { echo "Set .github.runner_group_id (a number) in $CONFIG_FILE"; exit 1; }
 security find-generic-password -s "$KEYCHAIN_SERVICE" -w >/dev/null 2>&1 \
   || { echo "App key missing. See README, setup step 2 (stores it via security -i)."; exit 1; }
 

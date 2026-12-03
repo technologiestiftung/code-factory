@@ -1,8 +1,8 @@
 {
   "github": {
     "org": "technologiestiftung",
-    "app_id": 5593578,
-    "runner_group_id": 4
+    "app_id": "<runner App ID>",
+    "runner_group_id": "<runner group ID>"
   },
   "runner": {
     "slots": 4
@@ -11,9 +11,9 @@
     { "repo": "technologiestiftung/my-repo", "branch": "main" }
   ],
   "asana": {
-    "users": ["1200000000000001", "1200000000000002"],
+    "users": ["<Asana user GID>", "<Asana user GID>"],
     "boards": {
-      "1210000000000001": "technologiestiftung/my-repo"
+      "<Asana board GID>": "technologiestiftung/my-repo"
     }
   }
 }

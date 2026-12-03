@@ -22,6 +22,14 @@ All host settings live in one file, `~/.config/code-factory/config.json` (per ho
 mkdir -p ~/.config/code-factory && cp config.example.json ~/.config/code-factory/config.json
 ```
 
+Or keep it in 1Password (e.g. as a Document item) and pull it to the host. The reference is remembered, and `install.sh` pulls again on every run (Touch ID):
+
+```sh
+./pull-config.sh "op://<vault>/<item>/config.json"
+```
+
+Edit the config in 1Password, then re-run `./install.sh`. The runner loop and the nightly rebuild read the local copy, since they run unattended.
+
 | Key | Meaning |
 |---|---|
 | `github.org`, `github.app_id`, `github.runner_group_id` | org, runner App, runner group (setup step 2) |
