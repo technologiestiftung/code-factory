@@ -9,7 +9,7 @@ on:
   workflow_call:
     inputs:
       runner-label:
-        description: The repo's label in RUNNER_REPOS on the runner host (default claude-<repo name>)
+        description: The repo's label in the runner host config (repos[].label) (default claude-<repo name>)
         type: string
         required: true
       base-branch:

@@ -6,8 +6,7 @@ name: Claude (Asana)
 # in a task on the Asana board. The listener passes the task as input and posts asana-reply.md back to
 # Asana itself, so no Asana token reaches GitHub or Claude.
 # Logs and artifacts of a public repo are public, so the task and the reply are encrypted
-# (AES-256-GCM, key in the ASANA_CONTEXT_KEY secret of the `asana` environment and in the host keychain).
-# That environment only allows the default branch, so PR branches and other workflows cannot read the key.
+# (AES-256-GCM, key in the ASANA_CONTEXT_KEY secret of the repo's `claude` environment and in the host keychain).
 on:
   workflow_call:
     inputs:
@@ -18,7 +17,7 @@ on:
         type: string
         required: true
       runner-label:
-        description: The repo's label in RUNNER_REPOS on the runner host (default claude-<repo name>)
+        description: The repo's label in the runner host config (repos[].label) (default claude-<repo name>)
         type: string
         required: true
       base-branch:

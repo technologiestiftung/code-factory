@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- Asana listener. install.sh replaces the __PLACEHOLDERS__ (Asana values may come from 1Password). -->
+<!-- Asana listener. install.sh replaces the __PLACEHOLDERS__. -->
 
 <plist version="1.0">
 <dict>
@@ -15,10 +15,8 @@
   <dict>
     <key>NODE_BIN</key>
     <string>__NODE_BIN__</string>
-    <key>ASANA_PROJECT_GIDS</key>
-    <string>__ASANA_PROJECT_GIDS__</string>
-    <key>ASANA_ALLOWED_USERS</key>
-    <string>__ASANA_ALLOWED_USERS__</string>
+    <key>CONFIG_FILE</key>
+    <string>__CONFIG_FILE__</string>
   </dict>
   <key>RunAtLoad</key>
   <true/>

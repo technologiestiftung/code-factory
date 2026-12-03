@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Starts runner VMs on demand. Every $RUNNER_POLL_SECONDS it asks GitHub for queued jobs of each
-# repo (RUNNER_REPOS) whose labels include the repo's runner label. For each queued job without
+# repo (.repos in the config file) whose labels include the repo's runner label. For each queued job without
 # a waiting VM, and while fewer than $RUNNER_SLOTS VMs run, it:
 #   clones the repo's golden VM -> boots it -> registers a just-in-time runner -> runs one job -> deletes the VM.
 # A VM that gets no job within $RUNNER_IDLE_MINUTES is deleted, with its runner registration.

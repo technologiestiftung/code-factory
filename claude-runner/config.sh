@@ -1,54 +1,42 @@
-# shellcheck shell=bash
-# Shared settings for build-golden.sh and runner-loop.sh. Override via environment, or
-# per host (not in git) in ~/.config/baergpt-runner/env, e.g. ASANA_ALLOWED_USERS_OP="op://Vault/Item/field".
-# shellcheck disable=SC1091
-[ -f "$HOME/.config/baergpt-runner/env" ] && source "$HOME/.config/baergpt-runner/env"
-ORG="${ORG:-technologiestiftung}"
-# Repos served by this host (required; set it in the env file above), comma or space separated:
-#   owner/repo:branch[:label]   e.g. RUNNER_REPOS="technologiestiftung/baergpt:staging:baergpt-claude"
-# The golden image is built from branch. label is the runs-on label in the repo's workflows
-# (default claude-<repo name>). Repo-specific setup lives in the repo: .claude-runner/setup.sh.
-RUNNER_REPOS="${RUNNER_REPOS:-}"
+# shellcheck shell=bash disable=SC2034  # variables are used by the scripts that source this file
+# Loads the host config ~/.config/baergpt-runner/config.json (not in git; see config.example.json).
+# It is the only place for host settings: repos, Asana boards and users, GitHub App, VM sizes.
+# Keys missing in the file use the defaults below. Secrets stay in the keychain.
+CONFIG_FILE="${CONFIG_FILE:-$HOME/.config/baergpt-runner/config.json}"
+[ -f "$CONFIG_FILE" ] || { echo "Missing $CONFIG_FILE (copy claude-runner/config.example.json)" >&2; exit 1; }
+jq empty "$CONFIG_FILE" || { echo "$CONFIG_FILE is not valid JSON" >&2; exit 1; }
+
+# cfg <jq path> <default>: a value from the config file, or the default.
+cfg() { jq -r --arg d "$2" "($1) // \$d | tostring" "$CONFIG_FILE"; }
+
+ORG="$(cfg .github.org technologiestiftung)"
+# GitHub App that registers runners and, for Asana, dispatches claude-asana.yml. See README, setup.
+GITHUB_APP_ID="$(cfg .github.app_id "")"
+KEYCHAIN_SERVICE="$(cfg .github.app_key_keychain_service baergpt-runner-app-key)"
 # Org runner group (Org settings → Actions → Runner groups) that all repos use.
-RUNNER_GROUP_ID="${RUNNER_GROUP_ID:-4}"
-BASE_IMAGE="${BASE_IMAGE:-ghcr.io/cirruslabs/ubuntu:24.04}"
-GOLDEN_MAX_AGE_DAYS="${GOLDEN_MAX_AGE_DAYS:-7}"   # nightly check rebuilds at least this often
-RUNNER_VERSION="${RUNNER_VERSION:-2.338.2}"
-RUNNER_SLOTS="${RUNNER_SLOTS:-2}"          # max VMs at once, across all repos
-RUNNER_POLL_SECONDS="${RUNNER_POLL_SECONDS:-10}"   # how often runner-loop.sh checks for queued jobs
-RUNNER_IDLE_MINUTES="${RUNNER_IDLE_MINUTES:-10}"   # delete a VM that got no job in this time
-STATE_DIR="${STATE_DIR:-$HOME/.config/baergpt-runner/state}"
-VM_CPU="${VM_CPU:-4}"
-VM_MEMORY_MB="${VM_MEMORY_MB:-8192}"
-VM_DISK_GB="${VM_DISK_GB:-60}"
-# Runner VMs: internet only, no host/LAN access. Needs `brew install openai/tools/softnet` with the SUID bit (see README).
-VM_NET_FLAGS="${VM_NET_FLAGS:---net-softnet}"
-SSH_KEY="${SSH_KEY:-$HOME/.config/baergpt-runner/id_ed25519}"
-# GitHub App that registers runners and, for Asana, dispatches claude-asana.yml. Permissions:
-#   - organization "Self-hosted runners: Read and write" (always)
-#   - repository "Actions: Read and write", installation access to every repo in RUNNER_REPOS
-#     (read: runner-loop.sh finds queued jobs; write: the Asana listener dispatches claude-asana.yml)
-# Its private key lives base64-encoded in the macOS keychain:
-#   printf 'add-generic-password -U -a %s -s baergpt-runner-app-key -w %s\n' "$USER" "$(base64 -i app.pem)" | security -i   # stdin, not argv
-GITHUB_APP_ID="${GITHUB_APP_ID:-5593578}"
-KEYCHAIN_SERVICE="${KEYCHAIN_SERVICE:-baergpt-runner-app-key}"
+RUNNER_GROUP_ID="$(cfg .github.runner_group_id "")"
+
+RUNNER_SLOTS="$(cfg .runner.slots 2)"                # max VMs at once, across all repos
+RUNNER_POLL_SECONDS="$(cfg .runner.poll_seconds 10)" # how often runner-loop.sh checks for queued jobs
+RUNNER_IDLE_MINUTES="$(cfg .runner.idle_minutes 10)" # delete a VM that got no job in this time
+GOLDEN_MAX_AGE_DAYS="$(cfg .runner.golden_max_age_days 7)" # nightly check rebuilds at least this often
+VM_CPU="$(cfg .vm.cpu 4)"
+VM_MEMORY_MB="$(cfg .vm.memory_mb 8192)"
+VM_DISK_GB="$(cfg .vm.disk_gb 60)"
+# Runner VMs: internet only, no host/LAN access. Needs softnet with the SUID bit (see README).
+VM_NET_FLAGS="$(cfg .vm.net_flags --net-softnet)"
+
+# Asana listener: enabled when .asana.boards is not empty. Secrets in the keychain:
+#   ASANA_KEYCHAIN_SERVICE              PAT of the bot user
+#   ASANA_CONTEXT_KEY_SERVICE-<name>    encryption key per repo, same value as its ASANA_CONTEXT_KEY secret
+ASANA_KEYCHAIN_SERVICE="$(cfg .asana.token_keychain_service baergpt-asana-token)"
+ASANA_CONTEXT_KEY_SERVICE="$(cfg .asana.context_key_keychain_service baergpt-asana-context-key)"
+# Optional 1Password reference to the bot user's token. install.sh copies it into the keychain.
+ASANA_PERSONAL_ACCESS_TOKEN_OP="$(cfg .asana.token_op "")"
+
+# Fixed for all hosts: changed through a PR, and part of the golden image fingerprint.
+BASE_IMAGE="ghcr.io/cirruslabs/ubuntu:24.04"
+RUNNER_VERSION="2.338.2"
+STATE_DIR="$HOME/.config/baergpt-runner/state"
+SSH_KEY="$HOME/.config/baergpt-runner/id_ed25519"
 SSH_OPTS="-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=5"
-# Asana listener (optional): repo it dispatches to, and comma-separated projects (boards) to watch
-# for @-mentions of the bot user. Empty ASANA_PROJECT_GIDS disables it.
-REPO="${REPO:-technologiestiftung/baergpt}"
-# PAT of the bot user "Claude (Prototyping)" in the keychain (prompts): security add-generic-password -U -a "$USER" -s baergpt-asana-token -w
-ASANA_PROJECT_GIDS="${ASANA_PROJECT_GIDS:-}"
-ASANA_KEYCHAIN_SERVICE="${ASANA_KEYCHAIN_SERVICE:-baergpt-asana-token}"
-ASANA_CONTEXT_KEY_SERVICE="${ASANA_CONTEXT_KEY_SERVICE:-baergpt-asana-context-key}"  # same value as repo secret ASANA_CONTEXT_KEY
-# Comma-separated Asana user GIDs allowed to trigger Claude (required; set it in the env file above). Find them:
-#   curl -s -H "Authorization: Bearer $(security find-generic-password -s baergpt-asana-token -w)" \
-#     "https://app.asana.com/api/1.0/users?workspace=<workspace gid>" | jq -r '.data[] | "\(.gid) \(.name)"'
-ASANA_ALLOWED_USERS="${ASANA_ALLOWED_USERS:-}"
-# Instead of the two values above: 1Password references. install.sh reads them with `op read`
-# (Touch ID, so run it at the Mac) and hands the values to the listener.
-ASANA_PROJECT_GIDS_OP="${ASANA_PROJECT_GIDS_OP:-}"
-ASANA_ALLOWED_USERS_OP="${ASANA_ALLOWED_USERS_OP:-}"
-# Optional 1Password reference to the bot user's token. install.sh copies it into the keychain
-# (service ASANA_KEYCHAIN_SERVICE), replacing the stored one; the listener only reads the keychain.
-ASANA_PERSONAL_ACCESS_TOKEN_OP="${ASANA_PERSONAL_ACCESS_TOKEN_OP:-}"
-ASANA_POLL_SECONDS="${ASANA_POLL_SECONDS:-10}"   # 1 Asana request per poll; limit is 1,500/min per token

@@ -1,5 +1,6 @@
-// Polls one or more Asana projects for @-mentions of the Claude bot user (`@Claude (Prototyping)`) in task comments and descriptions, starts
-// .github/workflows/claude-asana.yml for each, and posts Claude's reply back as a comment.
+// Polls Asana projects (boards) for @-mentions of the Claude bot user (`@Claude (Prototyping)`) in task comments and descriptions, starts
+// .github/workflows/claude-asana.yml in the repo of that board, and posts Claude's reply back as a comment.
+// Boards, repos and allowed users come from the host config file (CONFIG_FILE, see config.example.json).
 // Runs as a LaunchAgent (see install.sh). Node >= 24, no dependencies.
 //
 // The Asana token is a PAT of a dedicated bot user, so Claude can be @-mentioned like a person
@@ -23,36 +24,43 @@ const run = promisify(execFile);
 
 const env = (name: string, fallback?: string): string => {
 	const value = process.env[name] ?? fallback;
-	if (!value) throw new Error(`Missing ${name} (set it in config.sh)`);
+	if (!value) throw new Error(`Missing ${name} (see config.sh)`);
 	return value;
 };
 
-const REPO = env("REPO");
 const ORG = env("ORG");
 const GITHUB_APP_ID = env("GITHUB_APP_ID");
 const APP_KEY_SERVICE = env("KEYCHAIN_SERVICE");
-const PROJECT_GIDS = env("ASANA_PROJECT_GIDS")
-	.split(",")
-	.map((gid) => gid.trim())
-	.filter(Boolean);
-const ASANA_TOKEN_SERVICE = env(
-	"ASANA_KEYCHAIN_SERVICE",
-	"baergpt-asana-token",
-);
-const CONTEXT_KEY_SERVICE = env(
-	"ASANA_CONTEXT_KEY_SERVICE",
-	"baergpt-asana-context-key",
-);
-const WORKFLOW = env("ASANA_WORKFLOW", "claude-asana.yml");
-const WORKFLOW_REF = env("ASANA_WORKFLOW_REF", "main");
-const POLL_SECONDS = Number(env("ASANA_POLL_SECONDS", "10"));
+const ASANA_TOKEN_SERVICE = env("ASANA_KEYCHAIN_SERVICE");
+const CONTEXT_KEY_SERVICE = env("ASANA_CONTEXT_KEY_SERVICE");
+
+type Config = {
+	repos?: { repo: string }[];
+	asana?: {
+		boards?: Record<string, string>;
+		users?: string[];
+		poll_seconds?: number;
+		workflow?: string;
+	};
+};
+const config = JSON.parse(await readFile(env("CONFIG_FILE"), "utf8")) as Config;
+// Asana project GID → owner/repo. Each board belongs to exactly one repo; several boards may share one.
+const BOARDS = new Map(Object.entries(config.asana?.boards ?? {}));
+const SERVED_REPOS = new Set((config.repos ?? []).map((r) => r.repo));
+for (const [board, repo] of BOARDS) {
+	if (!/^\d+$/.test(board))
+		throw new Error(`Invalid Asana board GID: ${board}`);
+	if (!SERVED_REPOS.has(repo))
+		throw new Error(`Board ${board}: ${repo} is not in .repos`);
+}
 // Only these Asana users can trigger Claude. Board membership alone is not trusted.
-const ALLOWED_USERS = new Set(
-	env("ASANA_ALLOWED_USERS")
-		.split(",")
-		.map((gid) => gid.trim())
-		.filter(Boolean),
-);
+const ALLOWED_USERS = new Set(config.asana?.users ?? []);
+const POLL_SECONDS = config.asana?.poll_seconds ?? 10;
+const WORKFLOW = config.asana?.workflow ?? "claude-asana.yml";
+
+// Same as repo_short_name in lib.sh: names the repo's keychain entry.
+const shortName = (repo: string) =>
+	repo.split("/")[1].toLowerCase().replace(/[_.]/g, "-");
 
 // Read once at startup and kept for the listener's lifetime, so the token used by asana() always
 // belongs to botGid. A changed keychain entry (manual, or a failed install.sh) takes effect on restart.
@@ -85,8 +93,12 @@ async function keychain(service: string): Promise<string> {
 // Run logs and artifacts of the public repo are public. Task and reply travel as
 // base64(iv[12] | tag[16] | AES-256-GCM ciphertext); claude-asana.yml uses the same format.
 
-const contextKey = async () =>
-	Buffer.from(await keychain(CONTEXT_KEY_SERVICE), "base64");
+// One key per repo: the same value as that repo's ASANA_CONTEXT_KEY secret.
+const contextKey = async (repo: string) =>
+	Buffer.from(
+		await keychain(`${CONTEXT_KEY_SERVICE}-${shortName(repo)}`),
+		"base64",
+	);
 
 function encrypt(key: Buffer, text: string): string {
 	const iv = randomBytes(12);
@@ -153,6 +165,7 @@ async function comment(taskGid: string, text: string): Promise<void> {
 }
 
 type AsanaEvent = {
+	board: string; // set by pollEvents, not by Asana
 	action: string;
 	resource: { gid: string; resource_type: string; resource_subtype?: string };
 	parent?: { gid: string; resource_type: string } | null;
@@ -193,7 +206,7 @@ async function pollEvents(
 				`Asana events (project ${project}): ${res.status} ${JSON.stringify(body)}`,
 			);
 		state.sync[project] = body.sync;
-		events.push(...(body.data ?? []));
+		events.push(...(body.data ?? []).map((e) => ({ ...e, board: project })));
 		if (!body.has_more) return events;
 	}
 }
@@ -201,7 +214,7 @@ async function pollEvents(
 // Events of all projects. A failing project is skipped this round; the others still run.
 async function pollAllEvents(state: State): Promise<AsanaEvent[]> {
 	const events: AsanaEvent[] = [];
-	for (const project of PROJECT_GIDS) {
+	for (const project of BOARDS.keys()) {
 		try {
 			events.push(...(await pollEvents(state, project)));
 		} catch (error) {
@@ -255,8 +268,10 @@ async function currentNotes(
 type Trigger = {
 	key: string;
 	taskGid: string;
+	repo: string;
 	request: string;
 	deniedUser?: string;
+	conflict?: string[]; // the task is on boards of different repos
 };
 
 async function findTriggers(
@@ -289,6 +304,7 @@ async function findTriggers(
 			triggers.push({
 				key: `story:${resource.gid}`,
 				taskGid: parent.gid,
+				repo: BOARDS.get(event.board) as string,
 				request: story.text,
 				deniedUser: denied(story.created_by?.gid),
 			});
@@ -300,8 +316,9 @@ async function findTriggers(
 				(event.action === "changed" && event.change?.field === "notes"));
 		// One check per task and batch is enough: it reads the current description and its editor,
 		// independent of which event led here.
-		if (notesChanged && !seen.has(resource.gid)) {
-			seen.add(resource.gid);
+		const seenKey = `${resource.gid}:${event.board}`;
+		if (notesChanged && !seen.has(seenKey)) {
+			seen.add(seenKey);
 			const current = await currentNotes(resource.gid);
 			if (!current || !mentionsBot(current.html)) continue;
 			// Key on the description's content, so editing it again re-triggers but saving it unchanged does not.
@@ -312,13 +329,23 @@ async function findTriggers(
 			triggers.push({
 				key: `notes:${resource.gid}:${hash}`,
 				taskGid: resource.gid,
+				repo: BOARDS.get(event.board) as string,
 				request: current.notes,
 				deniedUser: denied(current.editor),
 			});
 		}
 	}
-	// A task on several boards yields the same event once per board.
-	const unique = new Map(triggers.map((t) => [t.key, t]));
+	// A task on several boards yields the same event once per board. If those boards belong to
+	// different repos, it is unclear where Claude should work, so the trigger is refused.
+	const unique = new Map<string, Trigger>();
+	for (const trigger of triggers) {
+		const first = unique.get(trigger.key);
+		if (!first) unique.set(trigger.key, trigger);
+		else if (first.repo !== trigger.repo)
+			first.conflict = [
+				...new Set([...(first.conflict ?? [first.repo]), trigger.repo]),
+			];
+	}
 	return [...unique.values()].filter((t) => !state.handled.includes(t.key));
 }
 
@@ -415,20 +442,25 @@ async function gh(
 }
 
 async function dispatchAndWait(
+	repo: string,
 	context: string,
 	taskUrl: string,
 	onStarted: (url: string) => Promise<void>,
 ) {
 	const requestId = randomUUID();
 	let token = await githubToken();
-	await gh(token, `/repos/${REPO}/actions/workflows/${WORKFLOW}/dispatches`, {
+	// GitHub only dispatches workflows from the default branch.
+	const { default_branch } = (await (
+		await gh(token, `/repos/${repo}`)
+	).json()) as { default_branch: string };
+	await gh(token, `/repos/${repo}/actions/workflows/${WORKFLOW}/dispatches`, {
 		method: "POST",
 		body: JSON.stringify({
-			ref: WORKFLOW_REF,
+			ref: default_branch,
 			inputs: {
 				request_id: requestId,
 				task_url: taskUrl,
-				context_enc: encrypt(await contextKey(), context),
+				context_enc: encrypt(await contextKey(repo), context),
 			},
 		}),
 	});
@@ -453,7 +485,7 @@ async function dispatchAndWait(
 			const runs = (await (
 				await gh(
 					token,
-					`/repos/${REPO}/actions/workflows/${WORKFLOW}/runs?event=workflow_dispatch&per_page=20`,
+					`/repos/${repo}/actions/workflows/${WORKFLOW}/runs?event=workflow_dispatch&per_page=20`,
 				)
 			).json()) as { workflow_runs: Run[] };
 			found = runs.workflow_runs.find((r) =>
@@ -467,10 +499,13 @@ async function dispatchAndWait(
 			continue;
 		}
 		const current = (await (
-			await gh(token, `/repos/${REPO}/actions/runs/${found.id}`)
+			await gh(token, `/repos/${repo}/actions/runs/${found.id}`)
 		).json()) as Run;
 		if (current.status !== "completed") continue;
-		return { run: current, reply: await downloadReply(token, current.id) };
+		return {
+			run: current,
+			reply: await downloadReply(token, repo, current.id),
+		};
 	}
 	throw new Error(
 		found ? `Run timed out: ${found.html_url}` : "Run never started",
@@ -479,10 +514,11 @@ async function dispatchAndWait(
 
 async function downloadReply(
 	token: string,
+	repo: string,
 	runId: number,
 ): Promise<string | undefined> {
 	const { artifacts } = (await (
-		await gh(token, `/repos/${REPO}/actions/runs/${runId}/artifacts`)
+		await gh(token, `/repos/${repo}/actions/runs/${runId}/artifacts`)
 	).json()) as {
 		artifacts: { name: string; archive_download_url: string }[];
 	};
@@ -502,7 +538,7 @@ async function downloadReply(
 			"reply.enc",
 		]);
 		return stdout.trim()
-			? decrypt(await contextKey(), stdout.trim()).trim() || undefined
+			? decrypt(await contextKey(repo), stdout.trim()).trim() || undefined
 			: undefined;
 	} finally {
 		await rm(dir, { recursive: true, force: true });
@@ -514,21 +550,34 @@ async function downloadReply(
 async function handle(trigger: Trigger): Promise<void> {
 	if (trigger.deniedUser) {
 		log(
-			`Denied ${trigger.key}: user ${trigger.deniedUser} is not in ASANA_ALLOWED_USERS`,
+			`Denied ${trigger.key}: user ${trigger.deniedUser} is not in .asana.users`,
 		);
 		await comment(
 			trigger.taskGid,
-			`Claude only answers allowlisted users. Ask the BärGPT dev team to add your Asana user ID ${trigger.deniedUser} to ASANA_ALLOWED_USERS.`,
+			`Claude only answers allowlisted users. Ask the dev team to add your Asana user ID ${trigger.deniedUser} to the runner config.`,
 		).catch((error) => log(`Failed to post denial for ${trigger.key}:`, error));
 		return;
 	}
-	log(`Trigger ${trigger.key} on task ${trigger.taskGid}`);
+	if (trigger.conflict) {
+		log(
+			`Refused ${trigger.key}: task is on boards of ${trigger.conflict.join(", ")}`,
+		);
+		await comment(
+			trigger.taskGid,
+			`Claude does not know which repo to work in: this task is on boards of ${trigger.conflict.join(" and ")}. Keep it on one of them and mention Claude again.`,
+		).catch((error) =>
+			log(`Failed to post refusal for ${trigger.key}:`, error),
+		);
+		return;
+	}
+	log(`Trigger ${trigger.key} on task ${trigger.taskGid} → ${trigger.repo}`);
 	try {
 		const { markdown, url } = await buildContext(
 			trigger.taskGid,
 			trigger.request,
 		);
 		const { run: finished, reply } = await dispatchAndWait(
+			trigger.repo,
 			markdown,
 			url,
 			(runUrl) =>
@@ -563,7 +612,7 @@ if (!/^\d+$/.test(botGid))
 	throw new Error(`Unexpected bot user GID: ${botGid}`);
 log(`Asana bot user ${botGid}`);
 log(
-	`Listening to Asana projects ${PROJECT_GIDS.join(", ")}, every ${POLL_SECONDS}s`,
+	`Listening to Asana boards ${[...BOARDS].map(([b, r]) => `${b} → ${r}`).join(", ")}, every ${POLL_SECONDS}s`,
 );
 for (;;) {
 	try {

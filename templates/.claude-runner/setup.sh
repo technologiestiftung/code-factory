@@ -2,7 +2,7 @@
 # Example for a Node repo. Copy it to .claude-runner/setup.sh in your repo and adapt it.
 #
 # Runs once per golden image build, inside the VM (Ubuntu arm64, user "admin", passwordless sudo),
-# in a checkout of the branch set in RUNNER_REPOS. Docker, git, gh, jq, Bun and Claude Code are there already.
+# in a checkout of the branch set in the runner host config. Docker, git, gh, jq, Bun and Claude Code are there already.
 # Available: WARM_DIR (this checkout), TOOLCACHE (Actions tool cache).
 # To set up the jobs' environment, append:
 #   KEY=VALUE lines to ~/.runner-env

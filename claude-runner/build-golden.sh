@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Builds the "golden" Tart VM of one repo in RUNNER_REPOS, that its runner VMs are cloned from.
-#   ./build-golden.sh          # all repos in RUNNER_REPOS
+# Builds the "golden" Tart VM of one repo in the config file (.repos), that its runner VMs are cloned from.
+#   ./build-golden.sh          # all repos in the config file
 #   ./build-golden.sh <name>   # one repo, e.g. baergpt
 # The image holds a checkout of the repo's branch and whatever its .claude-runner/setup.sh installs.
 # rebuild-if-needed.sh runs this nightly when the branch has new commits.

@@ -21,7 +21,7 @@ grep -rn "CHANGE" /path/to/your-repo/.github
 Edit every line marked `CHANGE`:
 
 - `uses: …@main`: pin to a code-factory commit SHA. Update it through reviewed PRs (e.g. Renovate), since every change in code-factory reaches the runs of your repo.
-- `runner-label`: the repo's label in `RUNNER_REPOS` on the runner host (default `claude-<repo name>`).
+- `runner-label`: the repo's label in the runner host config (`repos[].label`) (default `claude-<repo name>`).
 - `base-branch`: the branch Claude opens PRs against.
 - `allowed-tools`: the tools your repo needs, or remove it for the default (git, gh, read and edit files).
 - `trusted-bots`: bots besides `claude[bot]` that may write in threads Claude reads, or remove it.
@@ -38,4 +38,4 @@ Then, in the repo:
 
 ## Limits
 
-Each repo gets its own golden image, so the repo must be added to `RUNNER_REPOS` on the runner host first. For now this only works for public repos.
+Each repo gets its own golden image, so the repo must be added to the runner host config first. For now this only works for public repos.

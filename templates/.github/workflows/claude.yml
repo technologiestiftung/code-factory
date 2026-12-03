@@ -24,7 +24,7 @@ jobs:
       actions: read
     secrets: inherit
     with:
-      runner-label: baergpt-claude # CHANGE: the label in RUNNER_REPOS on the runner host (default claude-<repo name>)
+      runner-label: baergpt-claude # CHANGE: the label in the runner host config (repos[].label) (default claude-<repo name>)
       base-branch: staging # CHANGE: branch Claude opens PRs against
       # CHANGE: the tools your repo needs, or remove the line for the default (git, gh, read and edit files).
       allowed-tools: "Bash(npm:*),Bash(npx:*),Bash(node:*),Bash(git:*),Bash(gh:*),Bash(supabase:*),Bash(docker:*),Bash(ls:*),Bash(cat:*),Bash(grep:*),Bash(find:*),Edit,Write,Read,Glob,Grep"
