@@ -6,6 +6,7 @@ Copy these files into a repo to run Claude on the [claude-runner](../claude-runn
 |---|---|
 | `.github/workflows/claude.yml` | `@claude` in GitHub issues, PRs and reviews |
 | `.github/workflows/claude-asana.yml` | `@claude` in Asana, dispatched by `asana-listener.mts` (optional) |
+| `.github/scripts/claude-thread-authors.mts` | Stops Claude on threads with text from outside the team (runs with Bun) |
 | `.github/scripts/claude-usage.mts` | Adds duration, tokens and cost to Claude's reply (runs with Bun) |
 | `.claude-runner/setup.sh` | Example (Node): builds the repo's golden image. Optional |
 | `.claude-runner/restore.sh` | Example (Node): reuses the image's `node_modules` in each job. Optional |

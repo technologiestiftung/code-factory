@@ -61,6 +61,13 @@ jobs:
         with:
           fetch-depth: 1
 
+      # The agent reads the whole thread, so text from outside the team could steer it.
+      - name: Refuse threads with outside authors 🚫
+        env:
+          GH_TOKEN: ${{ github.token }}
+          THREAD: ${{ github.event.issue.number || github.event.pull_request.number }}
+        run: bun .github/scripts/claude-thread-authors.mts "$THREAD"
+
       # The repo's own .claude-runner/restore.sh, if any (e.g. reuse the golden image's node_modules).
       - name: Restore from golden image ♻️
         run: if [ -f .claude-runner/restore.sh ]; then bash .claude-runner/restore.sh; fi
