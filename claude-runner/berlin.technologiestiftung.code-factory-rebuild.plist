@@ -4,7 +4,7 @@
 <plist version="1.0">
 <dict>
   <key>Label</key>
-  <string>berlin.technologiestiftung.baergpt-runner-rebuild</string>
+  <string>berlin.technologiestiftung.code-factory-rebuild</string>
   <key>ProgramArguments</key>
   <array>
     <string>/bin/bash</string>

@@ -8,12 +8,12 @@
     "slots": 4
   },
   "repos": [
-    { "repo": "technologiestiftung/baergpt", "branch": "staging", "label": "baergpt-claude" }
+    { "repo": "technologiestiftung/my-repo", "branch": "main" }
   ],
   "asana": {
     "users": ["1200000000000001", "1200000000000002"],
     "boards": {
-      "1210000000000001": "technologiestiftung/baergpt"
+      "1210000000000001": "technologiestiftung/my-repo"
     }
   }
 }

@@ -1,4 +1,4 @@
-// Polls Asana projects (boards) for @-mentions of the Claude bot user (`@Claude (Prototyping)`) in task comments and descriptions, starts
+// Polls Asana projects (boards) for @-mentions of the Claude bot user in task comments and descriptions, starts
 // .github/workflows/claude-asana.yml in the repo of that board, and posts Claude's reply back as a comment.
 // Boards, repos and allowed users come from the host config file (CONFIG_FILE, see config.example.json).
 // Runs as a LaunchAgent (see install.sh). Node >= 24, no dependencies.
@@ -71,7 +71,7 @@ let botGid = "";
 const mentionsBot = (html: string | undefined) =>
 	!!html && new RegExp(`<a\\b[^>]*\\bdata-asana-gid="${botGid}"`).test(html);
 const MAX_CONTEXT_BYTES = 45_000; // UTF-8 bytes; +28 B crypto header, base64 grows ~33%; inputs are capped at 65,535 chars
-const STATE_FILE = join(homedir(), ".config/baergpt-runner/asana-state.json");
+const STATE_FILE = join(homedir(), ".config/code-factory/asana-state.json");
 
 type State = { sync: Record<string, string>; handled: string[] }; // sync token per project
 
@@ -131,7 +131,7 @@ async function loadState(): Promise<State> {
 
 async function saveState(state: State): Promise<void> {
 	state.handled = state.handled.slice(-2000);
-	await mkdir(join(homedir(), ".config/baergpt-runner"), { recursive: true });
+	await mkdir(join(homedir(), ".config/code-factory"), { recursive: true });
 	await writeFile(STATE_FILE, JSON.stringify(state));
 }
 

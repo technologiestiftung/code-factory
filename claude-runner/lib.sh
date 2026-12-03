@@ -32,7 +32,7 @@ load_repo() {
   REPO_NAME="$name"
   RUNNER_LABELS="self-hosted,linux,ARM64,tart,$RUNNER_LABEL"
   GOLDEN_VM="$name-golden"
-  FINGERPRINT_FILE="$HOME/.config/baergpt-runner/$name-golden.fingerprint"
+  FINGERPRINT_FILE="$HOME/.config/code-factory/$name-golden.fingerprint"
 }
 
 # Hash of everything that goes into the golden image of the loaded repo: the last commit on

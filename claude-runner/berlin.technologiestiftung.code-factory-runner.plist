@@ -5,7 +5,7 @@
 <plist version="1.0">
 <dict>
   <key>Label</key>
-  <string>berlin.technologiestiftung.baergpt-runner</string>
+  <string>berlin.technologiestiftung.code-factory-runner</string>
   <key>ProgramArguments</key>
   <array>
     <string>/bin/bash</string>

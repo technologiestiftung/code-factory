@@ -31,8 +31,8 @@ jobs:
     with:
       task_url: ${{ inputs.task_url }}
       context_enc: ${{ inputs.context_enc }}
-      runner-label: baergpt-claude # CHANGE: the label in the runner host config (repos[].label) (default claude-<repo name>)
-      base-branch: staging # CHANGE: branch Claude works from and opens PRs against
-      allowed-bots: baergpt-claude[bot] # CHANGE: slug of your runner GitHub App + [bot]
+      runner-label: claude-my-repo # CHANGE: the label in the runner host config (repos[].label) (default claude-<repo name>)
+      base-branch: main # CHANGE: branch Claude works from and opens PRs against
+      allowed-bots: my-runner-app[bot] # CHANGE: slug of your runner GitHub App + [bot]
       # CHANGE: the tools your repo needs, or remove the line for the default (git, gh, read and edit files).
-      allowed-tools: "Bash(npm:*),Bash(npx:*),Bash(node:*),Bash(git:*),Bash(gh:*),Bash(supabase:*),Bash(docker:*),Bash(ls:*),Bash(cat:*),Bash(grep:*),Bash(find:*),Edit,Write,Read,Glob,Grep"
+      allowed-tools: "Bash(npm:*),Bash(npx:*),Bash(node:*),Bash(git:*),Bash(gh:*),Bash(ls:*),Bash(cat:*),Bash(grep:*),Bash(find:*),Edit,Write,Read,Glob,Grep"

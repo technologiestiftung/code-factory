@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the "golden" Tart VM of one repo in the config file (.repos), that its runner VMs are cloned from.
 #   ./build-golden.sh          # all repos in the config file
-#   ./build-golden.sh <name>   # one repo, e.g. baergpt
+#   ./build-golden.sh <name>   # one repo, e.g. my-repo
 # The image holds a checkout of the repo's branch and whatever its .claude-runner/setup.sh installs.
 # rebuild-if-needed.sh runs this nightly when the branch has new commits.
 set -euo pipefail
@@ -19,7 +19,7 @@ fi
 [ $# -eq 1 ] || { echo "Usage: $0 [repo name]   (one of: $(repo_names | tr '\n' ' '))"; exit 1; }
 load_repo "$1"
 
-LOCK="$HOME/.config/baergpt-runner/build.lock"
+LOCK="$HOME/.config/code-factory/build.lock"
 mkdir -p "$(dirname "$LOCK")"
 mkdir "$LOCK" 2>/dev/null || { echo "Another build is running ($LOCK)"; exit 1; }
 trap 'rmdir "$LOCK" 2>/dev/null || true' EXIT
