@@ -29,7 +29,8 @@ BUILD_VM="$GOLDEN_VM-build"
 FINGERPRINT="$(fingerprint)"
 
 # Bun and Claude Code: the versions the pinned claude-code-action would install itself.
-ACTION_SHA="$(repo_file .github/workflows/claude.yml | grep -o 'anthropics/claude-code-action@[0-9a-f]\{40\}' | cut -d@ -f2)"
+# Read from this checkout's reusable workflow: keep it on the code-factory commit the repos pin.
+ACTION_SHA="$(<"$HERE/../.github/workflows/claude.yml" grep -o 'anthropics/claude-code-action@[0-9a-f]\{40\}' | cut -d@ -f2)"
 ACTION_RAW="https://raw.githubusercontent.com/anthropics/claude-code-action/$ACTION_SHA"
 ACTION_YML="$(curl -fsSL "$ACTION_RAW/action.yml")"
 RUN_TS="$(curl -fsSL "$ACTION_RAW/src/entrypoints/run.ts")"

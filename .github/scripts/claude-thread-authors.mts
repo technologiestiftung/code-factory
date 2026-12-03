@@ -3,12 +3,18 @@
 //   bun claude-thread-authors.mts <issue or PR number>
 //
 // Exits 1 when an author is neither on the team nor a trusted bot, and also when GitHub
-// cannot be read. Needs GH_TOKEN and GITHUB_REPOSITORY.
+// cannot be read. Needs GH_TOKEN and GITHUB_REPOSITORY. TRUSTED_BOTS (optional): more bot
+// logins to trust, comma separated, e.g. "coderabbitai[bot],vercel[bot]".
 
 const TEAM_ASSOCIATIONS = ["OWNER", "MEMBER", "COLLABORATOR"];
-// Not renovate[bot]: its PR bodies quote upstream release notes.
-// CHANGE: the bots your repo trusts.
-const TRUSTED_BOTS = ["claude[bot]", "coderabbitai[bot]", "vercel[bot]"];
+// Don't trust renovate[bot]: its PR bodies quote upstream release notes.
+const TRUSTED_BOTS = [
+	"claude[bot]",
+	...(process.env.TRUSTED_BOTS ?? "")
+		.split(",")
+		.map((login) => login.trim())
+		.filter(Boolean),
+];
 const GITHUB_MAX_PAGE_SIZE = 100;
 const DIGITS_ONLY = /^\d+$/;
 

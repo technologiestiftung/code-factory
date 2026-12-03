@@ -1,0 +1,135 @@
+name: Claude
+
+# Reusable workflow: `@claude` in GitHub issues, PRs and reviews.
+# Called from a repo's own .github/workflows/claude.yml (see templates/). That caller owns the
+# triggers and permissions; this file owns the checks and the Claude run.
+# Runs on the self-hosted Tart runner (code-factory/claude-runner): one fresh VM per job.
+# Only org members and collaborators can trigger it, since the repo may be public.
+on:
+  workflow_call:
+    inputs:
+      runner-label:
+        description: The repo's label in RUNNER_REPOS on the runner host (default claude-<repo name>)
+        type: string
+        required: true
+      base-branch:
+        description: Branch Claude opens PRs against
+        type: string
+        required: true
+      allowed-tools:
+        description: Value of Claude's --allowedTools
+        type: string
+        default: "Bash(git:*),Bash(gh:*),Bash(ls:*),Bash(cat:*),Bash(grep:*),Bash(find:*),Edit,Write,Read,Glob,Grep"
+      model:
+        type: string
+        default: sonnet
+      trusted-bots:
+        description: Bots besides claude[bot] that may write in a thread Claude reads, comma separated
+        type: string
+        default: ""
+      timeout-minutes:
+        type: number
+        default: 60
+
+jobs:
+  claude:
+    # github.event is the caller's event.
+    if: |
+      (
+        (github.event_name == 'issue_comment' && contains(github.event.comment.body, '@claude')) ||
+        (github.event_name == 'pull_request_review_comment' && contains(github.event.comment.body, '@claude')) ||
+        (github.event_name == 'pull_request_review' && contains(github.event.review.body, '@claude')) ||
+        (github.event_name == 'issues' && (contains(github.event.issue.body, '@claude') || contains(github.event.issue.title, '@claude')))
+      ) && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'),
+        github.event.comment.author_association || github.event.review.author_association || github.event.issue.author_association)
+    runs-on: [self-hosted, tart, "${{ inputs.runner-label }}"]
+    # The caller repo's environment: its secret ANTHROPIC_API_KEY is used.
+    environment: claude
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    concurrency:
+      group: claude-${{ github.event.issue.number || github.event.pull_request.number }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      id-token: write
+      actions: read
+
+    steps:
+      # Fork PR code is untrusted and would run with write credentials.
+      - name: Refuse fork PRs 🚫
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number || (github.event.issue.pull_request && github.event.issue.number) || '' }}
+        run: |
+          [ -z "$PR" ] && exit 0
+          # Fail closed: a failed lookup or unexpected output also stops the job.
+          cross="$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json isCrossRepository -q .isCrossRepository)" \
+            || { echo "::error::Could not check whether PR #$PR is from a fork."; exit 1; }
+          if [ "$cross" != false ]; then
+            echo "::error::Claude does not run on fork PRs."
+            exit 1
+          fi
+
+      # Scripts come from the code-factory commit the caller pinned. GitHub has no context for a
+      # called workflow's own commit, so read it from the job's OIDC token (job_workflow_sha).
+      - name: Load code-factory scripts 📥
+        run: |
+          set -euo pipefail
+          # shellcheck disable=SC2016 # JavaScript template literals, not shell
+          read -r repo sha < <(bun -e '
+            const res = await fetch(`${process.env.ACTIONS_ID_TOKEN_REQUEST_URL}&audience=code-factory`, {
+              headers: { Authorization: `bearer ${process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN}` },
+            });
+            if (!res.ok) throw new Error(`OIDC token: ${res.status}`);
+            const { value } = await res.json();
+            const claims = JSON.parse(Buffer.from(value.split(".")[1], "base64url").toString());
+            console.log(claims.job_workflow_ref.split("/.github/")[0], claims.job_workflow_sha);
+          ')
+          dir="$RUNNER_TEMP/code-factory"
+          mkdir -p "$dir"
+          for f in claude-thread-authors.mts claude-usage.mts; do
+            curl -fsSL "https://raw.githubusercontent.com/$repo/$sha/.github/scripts/$f" -o "$dir/$f"
+          done
+          echo "Loaded scripts from $repo@$sha"
+
+      # The agent reads the whole thread, so text from outside the team could steer it.
+      - name: Refuse threads with outside authors 🚫
+        env:
+          GH_TOKEN: ${{ github.token }}
+          THREAD: ${{ github.event.issue.number || github.event.pull_request.number }}
+          TRUSTED_BOTS: ${{ inputs.trusted-bots }}
+        run: bun "$RUNNER_TEMP/code-factory/claude-thread-authors.mts" "$THREAD"
+
+      - name: Checkout code ⬇️
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1, pinned to commit sha to avoid sha-hulud like attacks
+        with:
+          fetch-depth: 1
+
+      # The repo's own .claude-runner/restore.sh, if any (e.g. reuse the golden image's node_modules).
+      - name: Restore from golden image ♻️
+        run: if [ -f .claude-runner/restore.sh ]; then bash .claude-runner/restore.sh; fi
+
+      - name: Run Claude 🤖
+        id: claude
+        uses: anthropics/claude-code-action@f3b070c88125d33dbae5653df5f143101d4ea9dc # v1.0.276, pinned to commit sha to avoid sha-hulud like attacks
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          # Pre-installed in the golden VM at the versions this action pins (see build-golden.sh).
+          path_to_bun_executable: /home/admin/.bun/bin/bun
+          path_to_claude_code_executable: /home/admin/.local/bin/claude
+          additional_permissions: |
+            actions: read
+          claude_args: |
+            --model ${{ inputs.model }}
+            --append-system-prompt "Never push to main or ${{ inputs.base-branch }} directly. Never merge or approve pull requests. Open a PR against ${{ inputs.base-branch }} and leave merging to a human."
+            --allowedTools "${{ inputs.allowed-tools }}"
+
+      - name: Add usage to Claude's comment 📊
+        if: always() && steps.claude.outputs.execution_file != ''
+        continue-on-error: true
+        env:
+          # The action revokes its own App token before this step.
+          GH_TOKEN: ${{ github.token }}
+        run: bun "$RUNNER_TEMP/code-factory/claude-usage.mts" annotate "${{ steps.claude.outputs.execution_file }}"

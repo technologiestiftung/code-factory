@@ -16,7 +16,6 @@ repo_names() {
 
 # Sets the variables of repo <name> from its entry in $RUNNER_REPOS:
 #   REPO, WARM_BRANCH, RUNNER_LABEL, RUNNER_LABELS, REPO_NAME, GOLDEN_VM, FINGERPRINT_FILE
-# REPO_DIR (optional, environment): local checkout of REPO, used when a file is not on WARM_BRANCH yet.
 load_repo() {
   local name="$1" repo branch label
   REPO="" WARM_BRANCH="" RUNNER_LABEL=""
@@ -36,22 +35,16 @@ load_repo() {
   FINGERPRINT_FILE="$HOME/.config/baergpt-runner/$name-golden.fingerprint"
 }
 
-# A file from $WARM_BRANCH of $REPO on GitHub. Falls back to the local checkout $REPO_DIR
-# (e.g. claude.yml before it is merged into $WARM_BRANCH).
-repo_file() {
-  curl -fsSL "https://raw.githubusercontent.com/$REPO/$WARM_BRANCH/$1" 2>/dev/null \
-    || { [ -n "${REPO_DIR:-}" ] && cat "$REPO_DIR/$1"; }
-}
-
 # Hash of everything that goes into the golden image of the loaded repo: the last commit on
-# WARM_BRANCH (its setup.sh, dependencies, claude.yml), these scripts and the repo's RUNNER_REPOS entry.
+# WARM_BRANCH (its setup.sh, dependencies), these scripts, the reusable claude.yml (claude-code-action
+# version) and the repo's RUNNER_REPOS entry.
 fingerprint() {
   local head
   head="$(git ls-remote "https://github.com/$REPO.git" "refs/heads/$WARM_BRANCH" | cut -f1)"
   [ -n "$head" ] || { echo "Could not read $WARM_BRANCH of $REPO" >&2; return 1; }
   {
     echo "$head"
-    cat "$LIB_DIR/config.sh" "$LIB_DIR/build-golden.sh" "$LIB_DIR/golden/provision.sh"
+    cat "$LIB_DIR/config.sh" "$LIB_DIR/build-golden.sh" "$LIB_DIR/golden/provision.sh" "$LIB_DIR/../.github/workflows/claude.yml"
     echo "$REPO $WARM_BRANCH $RUNNER_LABEL"
   } | shasum -a 256 | cut -d' ' -f1
 }

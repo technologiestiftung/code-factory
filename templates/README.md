@@ -1,15 +1,15 @@
 # Workflow templates
 
-Copy these files into a repo to run Claude on the [claude-runner](../claude-runner) Tart VMs.
+Short caller workflows for a repo. They call the reusable workflows in [`.github/workflows/`](../.github/workflows), which run Claude on the [claude-runner](../claude-runner) Tart VMs.
 
 | File | Purpose |
 |---|---|
 | `.github/workflows/claude.yml` | `@claude` in GitHub issues, PRs and reviews |
 | `.github/workflows/claude-asana.yml` | `@claude` in Asana, dispatched by `asana-listener.mts` (optional) |
-| `.github/scripts/claude-thread-authors.mts` | Stops Claude on threads with text from outside the team (runs with Bun) |
-| `.github/scripts/claude-usage.mts` | Adds duration, tokens and cost to Claude's reply (runs with Bun) |
 | `.claude-runner/setup.sh` | Example (Node): builds the repo's golden image. Optional |
 | `.claude-runner/restore.sh` | Example (Node): reuses the image's `node_modules` in each job. Optional |
+
+The reusable workflows load their scripts ([`.github/scripts/`](../.github/scripts)) from the same code-factory commit.
 
 ## Use
 
@@ -20,11 +20,15 @@ grep -rn "CHANGE" /path/to/your-repo/.github
 
 Edit every line marked `CHANGE`:
 
-- `BASE_BRANCH`: the branch Claude opens PRs against.
-- `runs-on`: the repo's label in `RUNNER_REPOS` on the runner host (default `claude-<repo name>`).
-- `allowed_bots` (Asana only): your runner GitHub App slug plus `[bot]`.
-- `--allowedTools`: the tools your repo needs.
+- `uses: …@main`: pin to a code-factory commit SHA. Update it through reviewed PRs (e.g. Renovate), since every change in code-factory reaches the runs of your repo.
+- `runner-label`: the repo's label in `RUNNER_REPOS` on the runner host (default `claude-<repo name>`).
+- `base-branch`: the branch Claude opens PRs against.
+- `allowed-tools`: the tools your repo needs, or remove it for the default (git, gh, read and edit files).
+- `trusted-bots`: bots besides `claude[bot]` that may write in threads Claude reads, or remove it.
+- `allowed-bots` (Asana only): your runner GitHub App slug plus `[bot]`.
 - `.claude-runner/`: adapt to what your jobs need, or delete it (base image only).
+
+Optional inputs: `model` (default `sonnet`), `timeout-minutes` (default 60).
 
 Then, in the repo:
 

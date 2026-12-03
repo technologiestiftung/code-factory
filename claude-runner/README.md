@@ -4,7 +4,7 @@
 Each job gets a fresh Ubuntu arm64 VM, cloned (APFS copy-on-write) from its repo's golden image, and deleted afterwards.
 
 Each repo in `RUNNER_REPOS` gets its own golden image `<name>-golden`: a base Ubuntu with the repo checked out, plus what the repo's own `.claude-runner/setup.sh` installs.
-The workflows (`claude.yml`, `claude-asana.yml`) live in each repo; see [`templates/`](../templates).
+The workflows (`claude.yml`, `claude-asana.yml`) are reusable workflows in [`.github/workflows/`](../.github/workflows). Each repo calls them from a short workflow of its own; see [`templates/`](../templates).
 
 ```
 runner-loop.sh (LaunchAgent), every RUNNER_POLL_SECONDS:
@@ -33,12 +33,10 @@ The repo itself decides what goes into its image (both files optional, see [`tem
 | `.claude-runner/setup.sh` | once per image build, in the checkout (`WARM_DIR`) | install toolchains, CLIs, dependencies. Append `KEY=VALUE` to `~/.runner-env` and directories to `~/.runner-path` for the jobs' environment. Has `sudo`. |
 | `.claude-runner/restore.sh` | at the start of each Claude job, in the job's checkout | reuse what `setup.sh` built in `$WARM_DIR`, e.g. move `node_modules` if the lockfile matches |
 
-`REPO_DIR` points to a local checkout, to build an image before a changed `claude.yml` reaches the branch: `REPO_DIR=~/Developer/baergpt ./build-golden.sh baergpt`.
-
 Add a repo:
 
 1. Add the repo to `RUNNER_REPOS`.
-2. Copy the workflows from `templates/` into the repo. Set `runs-on` to the repo's label. Add `.claude-runner/setup.sh` and `restore.sh` if the jobs need more than the base image.
+2. Copy the caller workflows from `templates/` into the repo. Set `runner-label` to the repo's label. Add `.claude-runner/setup.sh` and `restore.sh` if the jobs need more than the base image.
 3. Give the runner group and the runner App installation access to the repo.
 4. Build its image: `./build-golden.sh <name>`. Then restart the loop: `./install.sh`.
 
@@ -47,7 +45,7 @@ The checkout clones without credentials, so it only works for public repos for n
 ## Golden image contents
 
 All repos: Docker, `git`, `gh`, `jq`, 1Password CLI, Actions runner, a checkout of the branch in `~/warm/<repo>` (`WARM_DIR` in jobs), an empty Actions tool cache in `/opt/hostedtoolcache`.
-Bun and Claude Code at the versions pinned inside the `claude-code-action` SHA from the repo's `claude.yml`.
+Bun and Claude Code at the versions pinned inside the `claude-code-action` SHA from code-factory's `.github/workflows/claude.yml`. Keep the host's code-factory checkout on the commit the repos pin.
 Everything else comes from the repo's `.claude-runner/setup.sh`.
 
 ## Setup
@@ -133,5 +131,5 @@ Tasks on that board are sent to the Claude API. Keep personal and confidential d
 - The runner App can only manage org runners. It cannot read code, settings or secrets.
   With Asana enabled, it can also start and read workflow runs in `baergpt` (Actions: Read and write).
 - `claude.yml` refuses fork PRs: their code would run with write credentials.
-- `claude.yml` stops when the thread has text from anyone who is not `OWNER`/`MEMBER`/`COLLABORATOR` or a trusted bot (`.github/scripts/claude-thread-authors.mts`). Other threads and later comments that Claude reads itself with `gh` are not checked.
+- `claude.yml` stops when the thread has text from anyone who is not `OWNER`/`MEMBER`/`COLLABORATOR` or a trusted bot (code-factory's `.github/scripts/claude-thread-authors.mts`). Other threads and later comments that Claude reads itself with `gh` are not checked.
 - The App key stays on the host. Installation tokens live 1 h. VMs receive only a single-use JIT runner config.
